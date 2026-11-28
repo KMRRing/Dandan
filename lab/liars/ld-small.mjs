@@ -1,0 +1,202 @@
+// Liar's Dice's small games, solved exactly (Fable 28 Nov 2026 23:05Z, gate 1): Codex's own rules (wild ones, plain bids, the
+// chop 劈 at double stake with no chop back), two seats with `a` and `b` dice, bids capped at the dice on the table (a bid
+// above them can only lose). One round, scored in stakes: the loser pays 1 (开) or 2 (劈) to the other.
+//
+// The whole game is walked as one public tree (the bids and calls said) with each seat's hidden cup as a range over its
+// possible hands, so a pass of counterfactual regret minimisation (CFR+, regret matching with regrets floored at zero and
+// a linearly weighted average) costs one walk of the tree, and so does an exact best response. Exploitability is what a
+// perfect opponent wins against a strategy, the mean of the two seats' best responses, in stakes a round, averaged over
+// who bids first: 0 is unbeatable.
+//
+// usage: node lab/liars/ld-small.mjs <a> <b> [iterations=2000] [--bot hard|medium|easy] [--samples 64] [--out file.json]
+import fs from "node:fs";
+import { bidsAfter, tableCount, DEFAULTS } from "./codex/boast-rules.js";
+import { seeded, mix } from "../../seats.js";
+
+const OPTS = { ...DEFAULTS, pi: true, bao: false, san: false };
+
+/** Every hand of `n` dice as a sorted multiset, with its chance. */
+export function hands(n) {
+  const out = new Map();
+  const walk = (k, h) => {
+    if (k === n) { const key = [...h].sort((x, y) => x - y).join(""); out.set(key, (out.get(key) || 0) + 6 ** -n); return; }
+    for (let f = 1; f <= 6; f++) walk(k + 1, [...h, f]);
+  };
+  walk(0, []);
+  return [...out].map(([key, p]) => ({ key, dice: [...key].map(Number), p }));
+}
+
+const bidKey = b => `${b.n}${b.z ? "z" : "w"}${b.f}`;
+
+/** The public tree of one round, `starter` bidding first: each node's seat to move, its actions and children; a leaf's
+ *  last bid, who called it and the stake. */
+export function tree(a, b, starter) {
+  const cap = a + b, seats = 2;
+  let count = 0;
+  const grow = (hist, prev, who) => {
+    count++;
+    const node = { hist, who, acts: [], kids: [] };
+    for (const bid of bidsAfter(prev, seats, OPTS, cap)) {
+      node.acts.push(bidKey(bid));
+      node.kids.push(grow(hist + bidKey(bid) + " ", { ...bid, s: who }, 1 - who));
+    }
+    if (prev) for (const [call, stake] of [["kai", 1], ["pi", 2]]) {
+      node.acts.push(call);
+      node.kids.push({ leaf: true, bid: prev, challenger: who, stake });
+      count++;
+    }
+    return node;
+  };
+  const root = grow("", null, starter);
+  return { root, count, cap };
+}
+
+/** Seat 0's payoff at a leaf for each pair of hands: the loser pays the stake. */
+function leafValues(leaf, H) {
+  if (leaf.U) return leaf.U;
+  const U = H[0].map(h0 => H[1].map(h1 => {
+    const held = tableCount([h0.dice, h1.dice], leaf.bid, OPTS) >= leaf.bid.n;
+    const loser = held ? leaf.challenger : leaf.bid.s;
+    return loser === 0 ? -leaf.stake : leaf.stake;
+  }));
+  return (leaf.U = U);
+}
+
+/** A strategy as a table: for each node, each hand of the seat to move, the chance of each action. */
+const uniform = node => node.acts.map(() => 1 / node.acts.length);
+
+/** CFR+ on one tree: `step(t)` runs pass t; `avg(node, hand)` is the average strategy so far. */
+export function solver(T, H) {
+  const R = new Map(), S = new Map();
+  const nodes = [];
+  const index = node => { if (node.leaf) return; nodes.push(node); node.kids.forEach(index); };
+  index(T.root);
+  for (const n of nodes) {
+    R.set(n, H[n.who].map(() => new Float64Array(n.acts.length)));
+    S.set(n, H[n.who].map(() => new Float64Array(n.acts.length)));
+  }
+  const now = (n, h) => {
+    const r = R.get(n)[h], tot = r.reduce((s, x) => s + x, 0);
+    return tot > 0 ? Array.from(r, x => x / tot) : uniform(n);
+  };
+  // the walk: reach[seat][hand] in, counterfactual values out (seat 0's for its hands, seat 1's for its hands)
+  const walk = (n, reach, t) => {
+    if (n.leaf) {
+      const U = leafValues(n, H), v0 = H[0].map((_, i) => H[1].reduce((s, h1, j) => s + h1.p * reach[1][j] * U[i][j], 0));
+      const v1 = H[1].map((_, j) => H[0].reduce((s, h0, i) => s - h0.p * reach[0][i] * U[i][j], 0));
+      return [v0, v1];
+    }
+    const me = n.who, other = 1 - me, sig = H[me].map((_, h) => now(n, h));
+    const vMe = H[me].map(() => 0), vOther = H[other].map(() => 0), kidMe = [];
+    n.kids.forEach((k, ai) => {
+      const r = [null, null];
+      r[me] = reach[me].map((x, h) => x * sig[h][ai]);
+      r[other] = reach[other];
+      const v = walk(k, r, t);
+      kidMe.push(v[me]);
+      v[me].forEach((x, h) => { vMe[h] += sig[h][ai] * x; });
+      v[other].forEach((x, h) => { vOther[h] += x; });
+    });
+    const Rn = R.get(n), Sn = S.get(n);
+    for (let h = 0; h < H[me].length; h++) for (let ai = 0; ai < n.acts.length; ai++) {
+      Rn[h][ai] = Math.max(0, Rn[h][ai] + kidMe[ai][h] - vMe[h]);
+      Sn[h][ai] += t * reach[me][h] * sig[h][ai];
+    }
+    const out = [null, null];
+    out[me] = vMe; out[other] = vOther;
+    return out;
+  };
+  const avg = (n, h) => { const s = S.get(n)[h], tot = s.reduce((a, x) => a + x, 0); return tot > 0 ? Array.from(s, x => x / tot) : uniform(n); };
+  return { step: t => walk(T.root, [H[0].map(() => 1), H[1].map(() => 1)], t), avg };
+}
+
+/** Seat `i`'s best-response value (in stakes, chance over both hands) against strategy `sig` (node, hand → probabilities) of
+ *  the other seat. */
+export function bestResponse(T, H, i, sig) {
+  const o = 1 - i;
+  const walk = (n, rO) => {
+    if (n.leaf) {
+      const U = leafValues(n, H), sign = i === 0 ? 1 : -1;
+      return H[i].map((_, a) => H[o].reduce((s, ho, b) => s + ho.p * rO[b] * sign * (i === 0 ? U[a][b] : U[b][a]), 0));
+    }
+    if (n.who === i) {
+      const kids = n.kids.map(k => walk(k, rO));
+      return H[i].map((_, h) => Math.max(...kids.map(v => v[h])));
+    }
+    const ps = H[o].map((_, h) => (rO[h] > 0 ? sig(n, h) : null)), v = H[i].map(() => 0);
+    n.kids.forEach((k, ai) => {
+      const r = rO.map((x, h) => (x > 0 ? x * ps[h][ai] : 0));
+      if (r.some(x => x > 0)) walk(k, r).forEach((x, h) => { v[h] += x; });
+    });
+    return v;
+  };
+  return walk(T.root, H[o].map(() => 1)).reduce((s, x, h) => s + H[i][h].p * x, 0);
+}
+
+/** Exploitability of a pair of strategies (one function serves both seats), averaged over who bids first. */
+export function exploitability(trees, H, sig) {
+  let e = 0;
+  for (const T of trees) e += (bestResponse(T, H, 0, (n, h) => sig(T, n, h)) + bestResponse(T, H, 1, (n, h) => sig(T, n, h))) / 2;
+  return e / trees.length;
+}
+
+/** Codex's bot as a strategy: at each decision it is asked `samples` times (memoised), and the answers' shares are its
+ *  probabilities; a bid outside the tree (it can't happen under the cap) or a refused move counts as a call. */
+export async function botStrategy(level, samples, a, b) {
+  const { botMove } = await import("./ld-bot.js");
+  const memo = new Map();
+  return (T, n, h) => {
+    const k = `${T.root.who}|${n.hist}|${n.who}|${h}`;
+    if (memo.has(k)) return memo.get(k);
+    const H = [hands(a), hands(b)], mine = H[n.who][h].dice;
+    const bids = n.hist.trim() ? n.hist.trim().split(" ").map((x, i) => ({ n: Number(x[0]), z: x[1] === "z", f: Number(x[2]), s: (T.root.who + i) % 2 })) : [];
+    const dice = [[], []];
+    dice[n.who] = mine;
+    dice[1 - n.who] = Array(n.who === 0 ? b : a).fill(2);     // never read: the bot sees only its own cup
+    const state = { seats: 2, opts: OPTS, dice, bids, cups: [0, 0], step: "bid", turn: n.who, round: 1, log: [], cap: a + b };
+    const p = n.acts.map(() => 0), rng = seeded(mix(77, memo.size));
+    for (let s = 0; s < samples; s++) {
+      const m = botMove(state, n.who, { level, rng });
+      const key = m.t === "bid" ? bidKey({ n: m.n, f: m.f, z: m.f === 1 || !!m.z }) : m.t === "pi" ? "pi" : "kai";
+      const ai = n.acts.indexOf(key);
+      p[ai >= 0 ? ai : Math.max(0, n.acts.indexOf("kai"))] += 1 / samples;
+    }
+    memo.set(k, p);
+    return p;
+  };
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  const args = process.argv.slice(2), flag = (k, d) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : d; };
+  const [a, b] = args.slice(0, 2).map(Number), iters = Number(args[2] && !args[2].startsWith("--") ? args[2] : 2000);
+  const H = [hands(a), hands(b)], trees = [tree(a, b, 0), tree(a, b, 1)];
+  console.log(`ld-small: ${a} die(s) against ${b}, bids capped at ${a + b}; public tree ${trees.map(T => T.count).join(" + ")} nodes, hands ${H[0].length} x ${H[1].length}`);
+  const t0 = Date.now(), solvers = trees.map(T => solver(T, H)), avgs = solvers.map(x => x.avg);
+  const sig = (T, n, h) => avgs[trees.indexOf(T)](n, h);
+  const checks = new Set([1, 10, 30, 100, 300, 1000, 3000, 10000, iters]), curve = [];
+  for (let t = 1; t <= iters; t++) {
+    solvers.forEach(x => x.step(t));
+    if (checks.has(t)) {
+      const e = exploitability(trees, H, sig);
+      curve.push([t, e]);
+      console.log(`  iteration ${t}: exploitability ${e.toFixed(5)} stakes a round (${((Date.now() - t0) / 1000).toFixed(1)} s)`);
+    }
+  }
+  const value = [0, 1].map(k => bestResponse(trees[k], H, 0, (n, h) => sig(trees[k], n, h)));
+  console.log(`  solved: seat 0's value bidding first ${value[0].toFixed(4)}, second ${(-bestResponse(trees[1], H, 1, (n, h) => sig(trees[1], n, h))).toFixed(4)}`);
+  const level = flag("--bot", null);
+  if (level) {
+    const bot = await botStrategy(level, Number(flag("--samples", 64)), a, b);
+    console.log(`  Codex's bot (${level}): exploitability ${exploitability(trees, H, bot).toFixed(4)} stakes a round`);
+  }
+  const out = flag("--out", null);
+  if (out) {
+    const table = {};
+    for (const [k, T] of trees.entries()) {
+      const each = n => { if (n.leaf) return; table[`${k}|${n.hist}`] = H[n.who].map((_, h) => avgs[k](n, h).map(x => +x.toFixed(5))); n.kids.forEach(each); };
+      each(T.root);
+    }
+    fs.writeFileSync(out, JSON.stringify({ a, b, iterations: iters, curve, hands: H.map(x => x.map(h => h.key)), strategy: table }));
+    console.log(`  written ${out}`);
+  }
+}

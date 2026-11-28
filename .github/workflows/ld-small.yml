@@ -1,0 +1,33 @@
+# Liar's Dice's small games solved exactly (Fable 28 Nov 2026 23:05Z, gate 1: on GitHub CPU, not the fleet): CFR+ to the
+# given passes, the exploitability curve, Codex's bot measured the same way, the solved strategy kept as
+# lab/liars/solved/<a>v<b>.json. Read-only on the store (it never touches it).
+name: Liar's Dice small solve
+on:
+  workflow_dispatch:
+    inputs:
+      a: { description: "Dice of seat 0", required: true, default: "2" }
+      b: { description: "Dice of seat 1", required: true, default: "1" }
+      iterations: { description: "CFR+ passes", required: true, default: "1000" }
+      bot: { description: "Codex bot level to measure (hard, medium, easy; empty: none)", required: false, default: "hard" }
+permissions:
+  contents: write
+jobs:
+  solve:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Solve
+        run: |
+          mkdir -p lab/liars/solved
+          node --max-old-space-size=6000 lab/liars/ld-small.mjs "${{ inputs.a }}" "${{ inputs.b }}" "${{ inputs.iterations }}" ${{ inputs.bot && format('--bot {0}', inputs.bot) || '' }} --out "lab/liars/solved/${{ inputs.a }}v${{ inputs.b }}.json" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Commit
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add lab/liars/solved
+          git commit -q -m "Liar's Dice ${{ inputs.a }}v${{ inputs.b }} solved: ${{ inputs.iterations }} CFR+ passes" || exit 0
+          for i in 1 2 3 4 5 6 7 8; do if git pull -q --rebase origin main && git push -q origin HEAD:main; then exit 0; fi; git rebase --abort 2>/dev/null || true; sleep $((5 + RANDOM % 20)); done
+          exit 1
