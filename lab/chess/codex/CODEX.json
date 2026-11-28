@@ -1,0 +1,19 @@
+{
+ "from": "KMRRing/Crates",
+ "commit": "cb42780145a31002ab05fb773fc603bc94ad7099",
+ "copied": "2026-11-28",
+ "files": {
+  "gambit-arasan.js": "67c392995a30f696c1bbd88e71f6ce741f6d2f7a",
+  "gambit-levels.js": "adbaec705b9b50cf1f2a01d2a19e54310c01a1ba",
+  "gambit-rules.js": "51283b9113f791456ee3913becd4280e11e5b49a",
+  "gambit-wasi.js": "72ac5c4cbd5552f3d0c369dd8f3f121900e2b812",
+  "tests/gambit-uci-node.js": "758f5b9e05bb9fcae649819ad0a66ac890c4571b",
+  "uci.js": "424d4404c82cf4192c1a9cd48234b7d760a62d8c",
+  "vendor/arasan/LICENSE-Arasan.txt": "b450810db3fe251933e35901c4d10acf4710e26c",
+  "vendor/arasan/NOTE.txt": "50d6e63962244ff328ee1fe855eef4a75ec555ac",
+  "vendor/arasan/arasan.nnue.z": "6b3d66345844f062929aea44db33cffcf3c0878a",
+  "vendor/arasan/arasan.wasm": "dbcc843b6cd48efdbb71cd3a6e5dbaee7d0b5653",
+  "vendor/chess.js": "84bf67ed7d04ddd909263568e53446ba0695789b",
+  "vendor/chess.js.LICENSE": "f318b42b3daf0053f1496eadccc3728deb3f88fb"
+ }
+}

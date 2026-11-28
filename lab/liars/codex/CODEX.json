@@ -1,0 +1,9 @@
+{
+ "from": "KMRRing/Crates",
+ "commit": "cb42780145a31002ab05fb773fc603bc94ad7099",
+ "copied": "2026-11-28",
+ "files": {
+  "boast-bot.js": "4be8c78025b60810a067a9980ec3f6abfdcad364",
+  "boast-rules.js": "458024a02006a7cc61cebad9321c47b698d959af"
+ }
+}
