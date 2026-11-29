@@ -13,7 +13,7 @@ import fs from "node:fs";
 import { bidsAfter, tableCount, DEFAULTS } from "./codex/boast-rules.js";
 import { seeded, mix } from "../../seats.js";
 
-const OPTS = { ...DEFAULTS, pi: true, bao: false, san: false };
+export const OPTS = { ...DEFAULTS, pi: true, bao: false, san: false };
 
 /** Every hand of `n` dice as a sorted multiset, with its chance. */
 export function hands(n) {
