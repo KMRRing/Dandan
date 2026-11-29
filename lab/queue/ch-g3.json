@@ -1,0 +1,8 @@
+{
+  "id": "ch-g3",
+  "script": "ch-selfplay.mjs",
+  "args": "{shard} {shards} {out} 600 20261210 net=lab/chess/nets/g3.json sims=400 cap=300 keep=16 noise=0.4",
+  "shards": 64,
+  "timeoutMin": 180,
+  "purpose": "Chess, generation 3's self-play: 38,400 games by g3 at 400 simulations, 600 a shard (about 2 h; Fable 12:55Z). One change: root noise 0.25 -> 0.4 (Fable's rule: g2's Arasan drop was more losses, 117 -> 178 on the same openings, not unconverted wins). Used only if g3 passes both gates; else redone from g2."
+}
