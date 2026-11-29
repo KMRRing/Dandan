@@ -46,7 +46,7 @@ export function solveSubgame(root, H, ranges, { iters = 100, depth = Infinity, f
   const avg = (n, h) => { const s = tables(n)[1][h], t = s.reduce((a, x) => a + x, 0); return t > 0 ? Array.from(s, x => x / t) : uniform(n); };
   const walk = (n, reach, d, t, pick) => {
     if (n.leaf) return leafCfv(n, H, reach);
-    if (d >= depth) return frontier(n, reach);
+    if (d >= depth) return frontier(n, reach, t, pick === avg);
     const me = n.who, other = 1 - me, sig = H[me].map((_, h) => pick(n, h));
     const vMe = H[me].map(() => 0), vOther = H[other].map(() => 0), kids = [];
     n.kids.forEach((k, ai) => {
@@ -94,13 +94,14 @@ export function solveSubgame(root, H, ranges, { iters = 100, depth = Infinity, f
 /** The engine's strategy over a whole round, as ld-small's exploitability() takes it: at every public node the search's
  *  root strategy, from the Bayes ranges its own earlier choices imply; each re-solve after the first
  *  protects the opponent's values that the previous one (the opponent's own, a move earlier) left at this node. Ranges stay
- *  unnormalised (products of the engine's own chances), so they and the protected values keep one scale. */
-export function continualStrategy(T, H, iters, { depth = Infinity, frontier = null, visit = null } = {}) {
+ *  unnormalised (products of the engine's own chances), so they and the protected values keep one scale. A cut takes
+ *  `frontier`, or `frontierFor(seat)` when the cut's values depend on who searches (modicum()). */
+export function continualStrategy(T, H, iters, { depth = Infinity, frontier = null, frontierFor = null, visit = null } = {}) {
   const table = new Map();
   const walk = (n, ranges, protect) => {
     if (n.leaf) return;
     visit?.(n, ranges);
-    const { strategy: sig, next } = solveSubgame(n, H, ranges, { iters, protect, depth, frontier });
+    const { strategy: sig, next } = solveSubgame(n, H, ranges, { iters, protect, depth, frontier: frontierFor ? frontierFor(n.who) : frontier });
     table.set(n, sig);
     n.kids.forEach((k, a) => {
       const r = [ranges[0], ranges[1]];
@@ -110,6 +111,60 @@ export function continualStrategy(T, H, iters, { depth = Infinity, frontier = nu
   };
   walk(T.root, [H[0].map(() => 1), H[1].map(() => 1)], null);
   return (n, h) => table.get(n)?.[h] || uniform(n);
+}
+
+/** Modicum's leaves (Brown, Sandholm & Amos 2018, depth-limited solving; Fable 29 Nov 08:50Z): at a cut, the searcher's
+ *  opponent chooses per hand among `k` continuation strategies for the rest of the round, the searcher playing `blueprint`
+ *  there. A single value at a cut fails (29 Nov: 0.173 at depth 2 even with exact values), because the searcher's range
+ *  moves the opponent's best continuation; with a choice the opponent can't be cheated. The continuations: the blueprint,
+ *  and the blueprint leaning towards calling (开 and 劈), towards raising the count, and towards plain (斋) bids.
+ *  Each continuation's payoff for every pair of hands below a node is computed once (payoffMatrix), so a pass costs a
+ *  product of a matrix and a range per leaf and choice. Returns solveSubgame's `frontier` for a search by seat `me`. */
+export const BIASES = {
+  blueprint: () => 1,
+  call: a => (a === "kai" || a === "pi" ? 4 : 1),
+  raise: (a, prev) => { const b = parseBid(a); return b && (!prev || b.n > prev.n) ? 4 : 1; },
+  plain: a => (parseBid(a)?.z ? 4 : 1),
+};
+const parseBid = a => { const m = /^(\d+)([zw])(\d)$/.exec(a); return m && { n: +m[1], z: m[2] === "z", f: +m[3] }; };
+const lastOf = n => parseBid(n.hist.trim().split(" ").filter(Boolean).pop() || "");
+
+/** Seat 0's payoff for each pair of hands below `n` when seat `s` plays `blueprint` and the other seat its `bias` of it. */
+export function payoffMatrix(n, H, blueprint, s, bias, memo) {
+  const key = n, hit = memo.get(key);
+  if (hit) return hit;
+  let M;
+  if (n.leaf) M = leafU(n, H);
+  else {
+    const kids = n.kids.map(k => payoffMatrix(k, H, blueprint, s, bias, memo)), prev = lastOf(n);
+    const prob = h => { const p = blueprint(n, h); if (n.who === s) return p; const w = p.map((x, a) => x * bias(n.acts[a], prev)), t = w.reduce((a, x) => a + x, 0); return w.map(x => x / t); };
+    const rows = H[n.who].map((_, h) => prob(h));
+    M = H[0].map((_, i) => H[1].map((_, j) => { const h = n.who === 0 ? i : j; return kids.reduce((acc, K, a) => acc + rows[h][a] * K[i][j], 0); }));
+  }
+  memo.set(key, M);
+  return M;
+}
+
+export function modicum(H, blueprint, me, memos = Object.fromEntries(Object.keys(BIASES).map(b => [b, new Map()]))) {
+  const opp = 1 - me, choices = Object.keys(BIASES), R = new Map(), S = new Map();
+  return (n, reach, t, average) => {
+    const Ms = choices.map(c => payoffMatrix(n, H, blueprint, me, BIASES[c], memos[c]));
+    if (!R.has(n)) { R.set(n, H[opp].map(() => new Float64Array(choices.length))); S.set(n, H[opp].map(() => new Float64Array(choices.length))); }
+    const Rn = R.get(n), Sn = S.get(n);
+    const q = H[opp].map((_, j) => { const r = average ? Sn[j] : Rn[j], tot = r.reduce((a, x) => a + x, 0); return tot > 0 ? Array.from(r, x => x / tot) : choices.map(() => 1 / choices.length); });
+    const sign = me === 0 ? 1 : -1, Me = H[me], Op = H[opp];
+    const at = (M, h, j) => (me === 0 ? M[h][j] : M[j][h]) * sign;               // the searcher's payoff, its hand h, the opponent's j
+    // the opponent's counterfactual value per hand for each choice, and the searcher's against the mixed choice
+    const vOpp = Op.map((_, j) => Ms.map(M => -Me.reduce((acc, hh, h) => acc + hh.p * reach[me][h] * at(M, h, j), 0)));
+    const vMe = Me.map((_, h) => Op.reduce((acc, hj, j) => acc + hj.p * reach[opp][j] * Ms.reduce((x, M, c) => x + q[j][c] * at(M, h, j), 0), 0));
+    const outOpp = Op.map((_, j) => vOpp[j].reduce((a, v, c) => a + q[j][c] * v, 0));
+    if (t && !average) for (let j = 0; j < Op.length; j++) for (let c = 0; c < choices.length; c++) {
+      Rn[j][c] = Math.max(0, Rn[j][c] + vOpp[j][c] - outOpp[j]);
+      Sn[j][c] += t * reach[opp][j] * q[j][c];
+    }
+    const out = [null, null]; out[me] = vMe; out[opp] = outOpp;
+    return out;
+  };
 }
 
 export { hands, tree };
