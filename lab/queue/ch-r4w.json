@@ -1,0 +1,8 @@
+{
+  "id": "ch-r4w",
+  "script": "ch-match.mjs",
+  "args": "{shard} {shards} {out} 10 20261202 a=lab/chess/nets/g4w.json b=arasan:1 sims=160 open=6 cap=300",
+  "shards": 32,
+  "timeoutMin": 60,
+  "purpose": "Chess g4w against Arasan 1 on g1's openings."
+}
