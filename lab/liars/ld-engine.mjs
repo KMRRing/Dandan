@@ -24,11 +24,18 @@ export function leafU(leaf, H) {
   return leaf.U;
 }
 
-/** Counterfactual values at a true leaf: each seat's per hand, weighted by the chance and reach of the other's hands. */
+/** Counterfactual values at a true leaf: each seat's per hand, weighted by the chance and reach of the other's hands. Plain
+ *  loops: this is the walk's hot path. */
 function leafCfv(leaf, H, reach) {
-  const U = leafU(leaf, H);
-  return [H[0].map((_, i) => H[1].reduce((s, h1, j) => s + h1.p * reach[1][j] * U[i][j], 0)),
-          H[1].map((_, j) => H[0].reduce((s, h0, i) => s - h0.p * reach[0][i] * U[i][j], 0))];
+  const U = leafU(leaf, H), n0 = H[0].length, n1 = H[1].length, v0 = new Array(n0).fill(0), v1 = new Array(n1).fill(0);
+  const w0 = new Float64Array(n0), w1 = new Float64Array(n1);
+  for (let i = 0; i < n0; i++) w0[i] = H[0][i].p * reach[0][i];
+  for (let j = 0; j < n1; j++) w1[j] = H[1][j].p * reach[1][j];
+  for (let i = 0; i < n0; i++) {
+    const row = U[i];
+    for (let j = 0; j < n1; j++) { v0[i] += w1[j] * row[j]; v1[j] -= w0[i] * row[j]; }
+  }
+  return [v0, v1];
 }
 
 /** CFR+ on the subgame at `root` from `ranges` (reach per hand, each seat), cut at `depth` plies; at a cut node `frontier(node,
@@ -155,20 +162,35 @@ export function payoffMatrix(n, H, blueprint, s, bias, memo) {
   return M;
 }
 
-export function modicum(H, blueprint, me, memos = Object.fromEntries(Object.keys(BIASES).map(b => [b, new Map()]))) {
+/** The exact values of the continuations (payoffMatrix): for continuation `c` at `n`, searcher `me`, ranges `r`, each seat's
+ *  counterfactual value per hand. A value net can stand in (ld-value.mjs continuationNet). */
+export function exactContinuations(H, blueprint, me, memos = Object.fromEntries(Object.keys(BIASES).map(b => [b, new Map()]))) {
+  const choices = Object.keys(BIASES), nJ = H[1].length;
+  return (n, c, r) => {
+    const M = payoffMatrix(n, H, blueprint, me, BIASES[choices[c]], memos[choices[c]]);
+    return [H[0].map((_, i) => H[1].reduce((acc, hj, j) => acc + hj.p * r[1][j] * M[i * nJ + j], 0)),
+            H[1].map((_, j) => -H[0].reduce((acc, hi, i) => acc + hi.p * r[0][i] * M[i * nJ + j], 0))];
+  };
+}
+
+export function modicum(H, blueprint, me, memos, values = exactContinuations(H, blueprint, me, memos)) {
   const opp = 1 - me, choices = Object.keys(BIASES), R = new Map(), S = new Map();
   return (n, reach, t, average) => {
-    const Ms = choices.map(c => payoffMatrix(n, H, blueprint, me, BIASES[c], memos[c]));
     if (!R.has(n)) { R.set(n, H[opp].map(() => new Float64Array(choices.length))); S.set(n, H[opp].map(() => new Float64Array(choices.length))); }
     const Rn = R.get(n), Sn = S.get(n);
     const q = H[opp].map((_, j) => { const r = average ? Sn[j] : Rn[j], tot = r.reduce((a, x) => a + x, 0); return tot > 0 ? Array.from(r, x => x / tot) : choices.map(() => 1 / choices.length); });
-    const sign = me === 0 ? 1 : -1, Me = H[me], Op = H[opp];
-    const nJ = H[1].length, at = (M, h, j) => (me === 0 ? M[h * nJ + j] : M[j * nJ + h]) * sign;               // the searcher's payoff, its hand h, the opponent's j
-    // the opponent's counterfactual value per hand for each choice, and the searcher's against the mixed choice
-    const vOpp = Op.map((_, j) => Ms.map(M => -Me.reduce((acc, hh, h) => acc + hh.p * reach[me][h] * at(M, h, j), 0)));
-    const vMe = Me.map((_, h) => Op.reduce((acc, hj, j) => acc + hj.p * reach[opp][j] * Ms.reduce((x, M, c) => x + q[j][c] * at(M, h, j), 0), 0));
-    const outOpp = Op.map((_, j) => vOpp[j].reduce((a, v, c) => a + q[j][c] * v, 0));
-    if (t && !average) for (let j = 0; j < Op.length; j++) for (let c = 0; c < choices.length; c++) {
+    // per continuation: the opponent's values per hand against the searcher's range, and the searcher's against the
+    // opponent's range thinned to the hands that pick that continuation (values are linear in the other seat's range)
+    const vOpp = H[opp].map(() => []), vMe = H[me].map(() => 0);
+    choices.forEach((_, c) => {
+      const r = [null, null];
+      r[me] = reach[me]; r[opp] = reach[opp].map((x, j) => x * q[j][c]);
+      const v = values(n, c, r);                       // the opponent's values don't depend on its own range
+      v[opp].forEach((x, j) => { vOpp[j][c] = x; });
+      v[me].forEach((x, h) => { vMe[h] += x; });
+    });
+    const outOpp = H[opp].map((_, j) => vOpp[j].reduce((a, v, c) => a + q[j][c] * v, 0));
+    if (t && !average) for (let j = 0; j < H[opp].length; j++) for (let c = 0; c < choices.length; c++) {
       Rn[j][c] = Math.max(0, Rn[j][c] + vOpp[j][c] - outOpp[j]);
       Sn[j][c] += t * reach[opp][j] * q[j][c];
     }
