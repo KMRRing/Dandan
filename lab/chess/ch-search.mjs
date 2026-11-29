@@ -7,7 +7,7 @@ import { Board, uci } from "./ch-board.js";
 import { evaluate, features, moveIndex } from "./ch-net.js";
 import { seeded } from "../../seats.js";
 
-export const DEFAULTS = { sims: 160, cpuct: 1.5, alpha: 0.3, noise: 0.25, temperatureFor: 30, cap: 300, resign: -0.9, resignAfter: 3, noResign: 0.1 };
+export const DEFAULTS = { keep: 0, sims: 160, cpuct: 1.5, alpha: 0.3, noise: 0.25, temperatureFor: 30, cap: 300, resign: -0.9, resignAfter: 3, noResign: 0.1 };
 
 /** A position's key for repetition: placement, side, castling, en passant square. */
 export const keyOf = b => { let k = ""; for (let s = 0; s < 120; s++) { if (s & 0x88) { s += 7; continue; } k += String.fromCharCode(48 + b.sq[s]); } return k + b.side + b.castle + b.ep; };
@@ -111,5 +111,8 @@ export function selfPlay(net, seed, opts = DEFAULTS) {
     b.make(r.moves[pick]);
   }
   if (result === null) result = 0;
-  return { seed, result, how, plies: played.length, moves: played.join(" "), positions, ...(wouldResign !== null ? { falseResign: (wouldResign === 0 ? -1 : 1) !== result } : {}) };
+  // keep: record only that many positions, drawn evenly at random over the game (they share one result, so more of one game
+  // add little to the value's data; 0 keeps all)
+  const kept = opts.keep && positions.length > opts.keep ? positions.map((p, i) => [rng(), i]).sort((x, y) => x[0] - y[0]).slice(0, opts.keep).sort((x, y) => x[1] - y[1]).map(([, i]) => ({ ply: i, ...positions[i] })) : positions;
+  return { seed, result, how, plies: played.length, moves: played.join(" "), positions: kept, ...(wouldResign !== null ? { falseResign: (wouldResign === 0 ? -1 : 1) !== result } : {}) };
 }

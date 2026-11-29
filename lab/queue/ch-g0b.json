@@ -1,0 +1,8 @@
+{
+  "id": "ch-g0b",
+  "script": "ch-selfplay.mjs",
+  "args": "{shard} {shards} {out} 2000 20261130 sims=64 cap=300 keep=16",
+  "shards": 64,
+  "timeoutMin": 90,
+  "purpose": "Chess from zero, generation 0 again, 40x larger (Exec 29 Nov 01:40Z): ch-g0's 3,200 games were too few for the value to learn even material (it never beat always-a-draw, a linear model neither, though material correlates 0.28-0.55 with the result late in a game). 128,000 untrained games at 64 simulations, 16 positions kept a game. Trains g1."
+}
