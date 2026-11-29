@@ -1,0 +1,8 @@
+{
+  "id": "ch-m3-gate",
+  "script": "ch-match.mjs",
+  "args": "{shard} {shards} {out} 25 20261206 a=lab/chess/nets/g2.json b=lab/chess/nets/g1.json sims=160 open=6 cap=300",
+  "shards": 64,
+  "timeoutMin": 60,
+  "purpose": "Chess from zero, g2's gate (each generation beats the last by 2 SE): g2 (MLP, trained on ch-g1 from g1) against g1, both at 160 simulations, 1,600 colour-swapped pairs. The MLP is the line: conv c1 lost to g1 at equal time 0.010 and at equal simulations 0.463 (ch-m2-time, ch-m2-sims)."
+}
