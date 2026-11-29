@@ -129,19 +129,29 @@ export const BIASES = {
 const parseBid = a => { const m = /^(\d+)([zw])(\d)$/.exec(a); return m && { n: +m[1], z: m[2] === "z", f: +m[3] }; };
 const lastOf = n => parseBid(n.hist.trim().split(" ").filter(Boolean).pop() || "");
 
-/** Seat 0's payoff for each pair of hands below `n` when seat `s` plays `blueprint` and the other seat its `bias` of it. */
+/** Seat 0's payoff for each pair of hands below `n` when seat `s` plays `blueprint` and the other seat its `bias` of it,
+ *  flat (hand of seat 0 × hands of seat 1 + hand of seat 1), float32: 2v1 has 195k decision nodes a starter, and nested
+ *  arrays of doubles took 4 GB for one. */
 export function payoffMatrix(n, H, blueprint, s, bias, memo) {
-  const key = n, hit = memo.get(key);
+  const nJ = H[1].length;
+  if (n.leaf) return (n.F ||= Float32Array.from(leafU(n, H).flat()));
+  const hit = memo.get(n);
   if (hit) return hit;
-  let M;
-  if (n.leaf) M = leafU(n, H);
-  else {
-    const kids = n.kids.map(k => payoffMatrix(k, H, blueprint, s, bias, memo)), prev = lastOf(n);
-    const prob = h => { const p = blueprint(n, h); if (n.who === s) return p; const w = p.map((x, a) => x * bias(n.acts[a], prev)), t = w.reduce((a, x) => a + x, 0); return w.map(x => x / t); };
-    const rows = H[n.who].map((_, h) => prob(h));
-    M = H[0].map((_, i) => H[1].map((_, j) => { const h = n.who === 0 ? i : j; return kids.reduce((acc, K, a) => acc + rows[h][a] * K[i][j], 0); }));
+  const kids = n.kids.map(k => payoffMatrix(k, H, blueprint, s, bias, memo)), prev = lastOf(n);
+  const rows = H[n.who].map((_, h) => {
+    const p = blueprint(n, h);
+    if (n.who === s) return p;
+    const w = p.map((x, a) => x * bias(n.acts[a], prev)), t = w.reduce((a, x) => a + x, 0);
+    return w.map(x => x / t);
+  });
+  const M = new Float32Array(H[0].length * nJ);
+  for (let i = 0; i < H[0].length; i++) for (let j = 0; j < nJ; j++) {
+    const r = rows[n.who === 0 ? i : j];
+    let v = 0;
+    for (let a = 0; a < kids.length; a++) v += r[a] * kids[a][i * nJ + j];
+    M[i * nJ + j] = v;
   }
-  memo.set(key, M);
+  memo.set(n, M);
   return M;
 }
 
@@ -153,7 +163,7 @@ export function modicum(H, blueprint, me, memos = Object.fromEntries(Object.keys
     const Rn = R.get(n), Sn = S.get(n);
     const q = H[opp].map((_, j) => { const r = average ? Sn[j] : Rn[j], tot = r.reduce((a, x) => a + x, 0); return tot > 0 ? Array.from(r, x => x / tot) : choices.map(() => 1 / choices.length); });
     const sign = me === 0 ? 1 : -1, Me = H[me], Op = H[opp];
-    const at = (M, h, j) => (me === 0 ? M[h][j] : M[j][h]) * sign;               // the searcher's payoff, its hand h, the opponent's j
+    const nJ = H[1].length, at = (M, h, j) => (me === 0 ? M[h * nJ + j] : M[j * nJ + h]) * sign;               // the searcher's payoff, its hand h, the opponent's j
     // the opponent's counterfactual value per hand for each choice, and the searcher's against the mixed choice
     const vOpp = Op.map((_, j) => Ms.map(M => -Me.reduce((acc, hh, h) => acc + hh.p * reach[me][h] * at(M, h, j), 0)));
     const vMe = Me.map((_, h) => Op.reduce((acc, hj, j) => acc + hj.p * reach[opp][j] * Ms.reduce((x, M, c) => x + q[j][c] * at(M, h, j), 0), 0));

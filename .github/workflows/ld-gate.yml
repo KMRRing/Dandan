@@ -1,0 +1,23 @@
+name: Liar's Dice gate
+# Gate 1 read exactly (lab/liars/ld-gate.mjs): the engine re-solved at every public node of a small game's round, a perfect
+# opponent's gain against it beside its blueprint's. On GitHub CPU, read-only on the store.
+on:
+  workflow_dispatch:
+    inputs:
+      a: { description: "Dice of seat 0", required: true, default: "2" }
+      b: { description: "Dice of seat 1", required: true, default: "1" }
+      blueprint: { description: "The blueprint's CFR+ passes", required: true, default: "30" }
+      passes: { description: "Passes a re-solve", required: true, default: "100" }
+      depth: { description: "The cut, in plies", required: true, default: "2" }
+permissions:
+  contents: read
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Gate
+        run: node --max-old-space-size=6500 lab/liars/ld-gate.mjs "${{ inputs.a }}" "${{ inputs.b }}" "${{ inputs.blueprint }}" "${{ inputs.passes }}" "${{ inputs.depth }}" | tee -a "$GITHUB_STEP_SUMMARY"
