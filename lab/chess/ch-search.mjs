@@ -5,15 +5,15 @@
 // the fifty-move rule, threefold repetition, bare kings, the ply cap (a draw), or a resignation on its own value.
 import { Board, uci } from "./ch-board.js";
 import { evaluate, features, moveIndex } from "./ch-net.js";
-import { seeded, mix } from "../../seats.js";
+import { seeded } from "../../seats.js";
 
 export const DEFAULTS = { sims: 160, cpuct: 1.5, alpha: 0.3, noise: 0.25, temperatureFor: 30, cap: 300, resign: -0.9, resignAfter: 3, noResign: 0.1 };
 
 /** A position's key for repetition: placement, side, castling, en passant square. */
-const keyOf = b => { let k = ""; for (let s = 0; s < 120; s++) { if (s & 0x88) { s += 7; continue; } k += String.fromCharCode(48 + b.sq[s]); } return k + b.side + b.castle + b.ep; };
+export const keyOf = b => { let k = ""; for (let s = 0; s < 120; s++) { if (s & 0x88) { s += 7; continue; } k += String.fromCharCode(48 + b.sq[s]); } return k + b.side + b.castle + b.ep; };
 
 /** Whether the game is over here, from the side to move: null (it goes on), or its score (-1 mated, 0 a draw). */
-function ended(b, moves, history) {
+export function ended(b, moves, history) {
   if (!moves.length) return b.inCheck() ? -1 : 0;
   if (b.half >= 100 || b.bare()) return 0;
   const k = keyOf(b);
