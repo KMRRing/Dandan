@@ -1,0 +1,8 @@
+{
+  "id": "ch-m6-gate",
+  "script": "ch-match.mjs",
+  "args": "{shard} {shards} {out} 25 20261212 a=lab/chess/nets/g4q.json b=lab/chess/nets/g3.json sims=160 open=6 cap=300",
+  "shards": 64,
+  "timeoutMin": 60,
+  "purpose": "Chess, g4q's standard gate against g3 (part 1, 1,600 pairs). g4q won the A/B: vs g4 plain 0.552 (5.6 SE), vs Arasan 1 0.423 against g4 0.418 and g4w 0.373; g4w dropped (Fable 21:00Z). Part 2 (Arasan, same openings): 0.423 against g3's 0.416, passed."
+}
