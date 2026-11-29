@@ -22,6 +22,7 @@ ap.add_argument("--arch", default="mlp", choices=["mlp", "conv"], help="mlp: --h
 ap.add_argument("--ch", type=int, default=16); ap.add_argument("--blocks", type=int, default=2)
 ap.add_argument("--q-blend", type=float, default=0.0, help="the value's target: (1-x) the game's result + x the search's root value (Fable 29 Nov 17:00Z, g4q); held-out losses stay against the result")
 ap.add_argument("--q-dir", default="", help="root values for games that didn't record them (lab/chess/ch-reanalyse.mjs lines: seed, q per kept position)")
+ap.add_argument("--cap-value", action="store_true", help="count games stopped at the ply cap in the value's targets (off: Fable 29 Nov 19:00Z, a capped game isn't a result; its positions stay in the policy's)")
 ap.add_argument("--aux", action="store_true", help="auxiliary outputs (g4w): win/draw/loss as three outcomes and the plies left; the value the search uses is unchanged")
 a = ap.parse_args()
 torch.manual_seed(1); random.seed(1)
@@ -49,7 +50,7 @@ print(f"ch_train: {len(games)} games, {sum(len(g['positions']) for g in games)} 
       f"white {sum(g['result'] == 1 for g in games)}, black {sum(g['result'] == -1 for g in games)}, draws {sum(g['result'] == 0 for g in games)}", flush=True)
 
 def tensors(gs, per=0):
-    on, half, mv, pi, z, t, left = [], [], [], [], [], [], []
+    on, half, mv, pi, z, t, left, vm = [], [], [], [], [], [], [], []
     for g in gs:
         ps = g["positions"] if not per or len(g["positions"]) <= per else random.sample(g["positions"], per)
         for p in ps:
@@ -59,10 +60,11 @@ def tensors(gs, per=0):
             z.append(r)                                               # the result, the mover's: what held-out losses are against
             t.append((1 - a.q_blend) * r + a.q_blend * p.get("q", r) if a.q_blend else r)   # no root value: the result alone
             left.append((g["plies"] - p.get("ply", 0)) / 100)
-    return on, half, mv, pi, z, t, left
+            vm.append(0.0 if g["how"] == "cap" and not a.cap_value else 1.0)
+    return on, half, mv, pi, z, t, left, vm
 
 def batches(data, size, shuffle):
-    on, half, mv, pi, z, t, left = data
+    on, half, mv, pi, z, t, left, vm = data
     idx = list(range(len(z)))
     if shuffle: random.shuffle(idx)
     for s in range(0, len(idx), size):
@@ -74,7 +76,7 @@ def batches(data, size, shuffle):
         moves = torch.full((len(b), k), 0, dtype=torch.long); mask = torch.zeros(len(b), k, dtype=torch.bool); target = torch.zeros(len(b), k)
         for r, i in enumerate(b):
             m = len(mv[i]); moves[r, :m] = torch.tensor(mv[i]); mask[r, :m] = True; target[r, :m] = torch.tensor(pi[i])
-        yield x, moves, mask, target, torch.tensor([z[i] for i in b]), torch.tensor([t[i] for i in b]), torch.tensor([left[i] for i in b])
+        yield x, moves, mask, target, torch.tensor([z[i] for i in b]), torch.tensor([t[i] for i in b]), torch.tensor([left[i] for i in b]), torch.tensor([vm[i] for i in b])
 
 hs = [int(h) for h in a.h.split(",")]
 class Net(nn.Module):
@@ -136,27 +138,28 @@ opt = torch.optim.AdamW(net.parameters(), lr=a.lr, weight_decay=a.wd)
 def losses(d):
     net.eval(); tot = np.zeros(3); n = 0
     with torch.no_grad():
-        for x, moves, mask, target, z, _, _ in batches(d, 2048, False):
+        for x, moves, mask, target, z, _, _, vm in batches(d, 2048, False):
             logits, v = net(x, moves); logits = logits.masked_fill(~mask, -1e9)
             lp = F.log_softmax(logits, 1)
-            pl = -(target * lp).sum(1).mean().item(); vl = F.mse_loss(v, z).item()
+            pl = -(target * lp).sum(1).mean().item(); vl = (((v - z) ** 2 * vm).sum() / vm.sum().clamp_min(1)).item()
             agree = (logits.argmax(1) == target.argmax(1)).float().mean().item()
             tot += np.array([pl, vl, agree]) * len(z); n += len(z)
     net.train(); return tot / max(1, n)
 
-zs = np.array(held[4]); ent = np.mean([-(np.array(q)[np.array(q) > 0] * np.log(np.array(q)[np.array(q) > 0])).sum() for q in held[3]])
+zs = np.array(held[4])[np.array(held[7]) > 0]; ent = np.mean([-(np.array(q)[np.array(q) > 0] * np.log(np.array(q)[np.array(q) > 0])).sum() for q in held[3]])
 pl0, vl0, _ = losses(held)
 print(f"ch_train: held out {len(zs)} positions; floors: the targets' own entropy {ent:.4f} (policy CE can't go below it), value MSE of always a draw {np.mean(zs ** 2):.4f}, "
       f"of the mean result {np.var(zs):.4f}; before: policy CE {pl0:.4f}, value MSE {vl0:.4f}", flush=True)
 best, kept = pl0 + vl0, {k: v.clone() for k, v in net.state_dict().items()}
 for e in range(a.epochs):
-    for x, moves, mask, target, z, tz, left in batches(tensors(splits["train"], a.per_game), a.batch, True):
+    for x, moves, mask, target, z, tz, left, vm in batches(tensors(splits["train"], a.per_game), a.batch, True):
         if a.aux:
             logits, v, wdl, ml = net(x, moves, aux=True)
-            extra = F.cross_entropy(wdl, (z.round().long() + 1)) + 0.5 * F.mse_loss(ml, left)   # loss 0, draw 1, win 2
+            n = vm.sum().clamp_min(1)
+            extra = (F.cross_entropy(wdl, (z.round().long() + 1), reduction="none") * vm).sum() / n + 0.5 * ((ml - left) ** 2 * vm).sum() / n   # loss 0, draw 1, win 2
         else: (logits, v), extra = net(x, moves), 0
         logits = logits.masked_fill(~mask, -1e9)
-        loss = a.pw * -(target * F.log_softmax(logits, 1)).sum(1).mean() + F.mse_loss(v, tz) + extra
+        loss = a.pw * -(target * F.log_softmax(logits, 1)).sum(1).mean() + ((v - tz) ** 2 * vm).sum() / vm.sum().clamp_min(1) + extra
         opt.zero_grad(); loss.backward(); opt.step()
     pl, vl, ag = losses(held)
     print(f"ch_train: epoch {e + 1}: held-out policy CE {pl:.4f}, value MSE {vl:.4f}, agrees with the search's top move {ag:.3f}", flush=True)
