@@ -95,11 +95,12 @@ export function solveSubgame(root, H, ranges, { iters = 100, depth = Infinity, f
  *  root strategy, from the Bayes ranges its own earlier choices imply; each re-solve after the first
  *  protects the opponent's values that the previous one (the opponent's own, a move earlier) left at this node. Ranges stay
  *  unnormalised (products of the engine's own chances), so they and the protected values keep one scale. */
-export function continualStrategy(T, H, iters) {
+export function continualStrategy(T, H, iters, { depth = Infinity, frontier = null, visit = null } = {}) {
   const table = new Map();
   const walk = (n, ranges, protect) => {
     if (n.leaf) return;
-    const { strategy: sig, next } = solveSubgame(n, H, ranges, { iters, protect });
+    visit?.(n, ranges);
+    const { strategy: sig, next } = solveSubgame(n, H, ranges, { iters, protect, depth, frontier });
     table.set(n, sig);
     n.kids.forEach((k, a) => {
       const r = [ranges[0], ranges[1]];

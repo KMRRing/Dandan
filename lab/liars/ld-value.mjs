@@ -1,0 +1,76 @@
+// Liar's Dice's value net (Fable 29 Nov 2026 06:45Z), its data and its use. A public state is a node of the round's tree (the
+// last bid and who is to move) with both seats' ranges; its value is each seat's expected payoff per hand when both play the
+// equilibrium of the rest of the round from there. The net learns that function from exact solves (solveSubgame below the
+// node, no depth limit) at the public states the engine reaches, its ranges jittered so the net also sees ranges near them;
+// continual re-solving then cuts its subgame at a depth and asks the net at the cut.
+//
+// data:  node lab/liars/ld-value.mjs data <a> <b> <out.jsonl> [jitter=3] [passes=200] [seed=1]
+import fs from "node:fs";
+import { hands, tree, solveSubgame, continualStrategy } from "./ld-engine.mjs";
+import { seeded } from "../../seats.js";
+
+/** The bids a round of these cups can see, in a fixed order: the net's one-hot of the last bid. */
+export function bidIndex(trees) {
+  const keys = new Set();
+  const walk = n => { if (n.leaf) return; for (const a of n.acts) if (a !== "kai" && a !== "pi") keys.add(a); n.kids.forEach(walk); };
+  trees.forEach(T => walk(T.root));
+  return [...keys].sort();
+}
+const lastBid = n => n.hist.trim().split(" ").filter(Boolean).pop() || "";
+
+/** The net's input: the last bid (one-hot, none at the start), who moves, and each seat's range as chances (range × the
+ *  hand's own chance, normalised). */
+export function inputOf(n, ranges, H, bids) {
+  const x = new Array(bids.length + 1 + H[0].length + H[1].length).fill(0), b = bids.indexOf(lastBid(n));
+  if (b >= 0) x[b] = 1;
+  x[bids.length] = n.who;
+  let at = bids.length + 1;
+  for (const s of [0, 1]) {
+    const w = H[s].map((h, i) => h.p * ranges[s][i]), t = w.reduce((a, y) => a + y, 0) || 1;
+    w.forEach(y => { x[at++] = y / t; });
+  }
+  return x;
+}
+
+/** Counterfactual values as expected values per hand: divided by the chance mass of the other seat's range. */
+export const mass = (H, s, r) => H[s].reduce((a, h, i) => a + h.p * r[i], 0);
+
+/** The exact value of a public state: both seats' expected payoffs per hand at the equilibrium below it. */
+export function exactValue(n, H, ranges, passes) {
+  const { values } = solveSubgame(n, H, ranges, { iters: passes });
+  return [0, 1].map(s => { const m = mass(H, 1 - s, ranges[1 - s]) || 1; return values[s].map(v => v / m); });
+}
+
+/** A net from its file ({ layers: [{n, k, w, b}] }, ReLU between, linear out): the frontier for solveSubgame. */
+export function valueNet(j, H, bids) {
+  const layers = j.layers.map(l => ({ ...l, w: Float64Array.from(l.w), b: Float64Array.from(l.b) }));
+  const forward = x => layers.reduce((h, l, li) => {
+    const y = new Float64Array(l.n);
+    for (let o = 0; o < l.n; o++) { let s = l.b[o]; for (let i = 0; i < l.k; i++) s += l.w[o * l.k + i] * h[i]; y[o] = li < layers.length - 1 && s < 0 ? 0 : s; }
+    return y;
+  }, x);
+  return (n, reach) => {
+    const y = forward(inputOf(n, reach, H, bids)), n0 = H[0].length;
+    return [0, 1].map(s => { const m = mass(H, 1 - s, reach[1 - s]); return Array.from(y.subarray(s ? n0 : 0, s ? n0 + H[1].length : n0), v => v * m); });
+  };
+}
+
+if (process.argv[2] === "data") {
+  const [, , , a, b, out] = process.argv, arg = (k, d) => Number((process.argv.find(x => x.startsWith(`${k}=`)) || `=${d}`).split("=")[1]);
+  const H = [hands(+a), hands(+b)], trees = [tree(+a, +b, 0), tree(+a, +b, 1)], bids = bidIndex(trees), rng = seeded(arg("seed", 1));
+  const jitter = arg("jitter", 3), passes = arg("passes", 200);
+  fs.writeFileSync(out, JSON.stringify({ bids, hands: H.map(h => h.map(x => x.key)) }) + "\n");
+  let n = 0;
+  for (const T of trees) {
+    // the public states the engine reaches, with its own ranges (continual re-solving with true values, as it would play)
+    const seen = [];
+    continualStrategy(T, H, 100, { visit: (node, ranges) => seen.push([node, ranges]) });
+    for (const [node, ranges] of seen) for (let k = 0; k <= jitter; k++) {
+      const r = k ? ranges.map(rs => rs.map(x => x * Math.exp(rng() * 2 - 1) + (rng() < 0.15 ? rng() * 0.2 : 0))) : ranges;
+      if (!mass(H, 0, r[0]) || !mass(H, 1, r[1])) continue;
+      fs.appendFileSync(out, JSON.stringify({ x: inputOf(node, r, H, bids), y: exactValue(node, H, r, passes).flat() }) + "\n");
+      n++;
+    }
+  }
+  console.log(`ld-value: ${n} public states written to ${out}`);
+}
