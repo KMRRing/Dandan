@@ -3,11 +3,12 @@
 // 开, 劈) out, the illegal ones masked. Trained on the engine's own strategies at the public states it reaches, each hand's
 // row weighted by its reach (a hand that never gets there teaches nothing).
 //
-// data:  node lab/liars/ld-policy.mjs data <a> <b> <out.jsonl> [passes=100] [jitter=2] [seed=1]
+// data:  node lab/liars/ld-policy.mjs data <a> <b> <out.jsonl> [passes=100] [blueprint=<policy net> continuation=<value net> depth=2]
+//        (with a blueprint and a continuation net, the engine that makes the data is the learned one: the loop)
 import fs from "node:fs";
 import { pathToFileURL } from "node:url";
-import { hands, tree, continualStrategy } from "./ld-engine.mjs";
-import { bidIndex, inputOf } from "./ld-value.mjs";
+import { hands, tree, continualStrategy, modicum } from "./ld-engine.mjs";
+import { bidIndex, inputOf, continuationNet } from "./ld-value.mjs";
 import { seeded } from "../../seats.js";
 
 /** The fixed action list: the bids in bidIndex()'s order, then 开 and 劈. */
@@ -40,12 +41,17 @@ export function policyNet(j, H, bids) {
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href && process.argv[2] === "data") {      // run as a program, not imported
   const [, , , a, b, out] = process.argv, arg = (k, d) => Number((process.argv.find(x => x.startsWith(`${k}=`)) || `=${d}`).split("=")[1]);
+  const file = k => (process.argv.find(x => x.startsWith(`${k}=`)) || "").slice(k.length + 1), json = f => JSON.parse(fs.readFileSync(f, "utf8"));
   const H = [hands(+a), hands(+b)], trees = [tree(+a, +b, 0), tree(+a, +b, 1)], bids = bidIndex(trees), acts = actionList(bids);
   fs.writeFileSync(out, JSON.stringify({ bids, actions: acts, hands: H.map(h => h.map(x => x.key)) }) + "\n");
   let n = 0;
   for (const T of trees) {
     const seen = [];
-    const sig = continualStrategy(T, H, arg("passes", 100), { visit: (node, ranges) => seen.push([node, ranges]) });
+    const learned = file("blueprint") && file("continuation") && (() => {
+      const pj = json(file("blueprint")), blue = policyNet(pj, H, pj.bids), cj = json(file("continuation")), vals = continuationNet(cj, H, cj.bids);
+      return { depth: arg("depth", 2), frontierFor: me => modicum(H, blue, me, undefined, vals(me)) };
+    })();
+    const sig = continualStrategy(T, H, arg("passes", 100), { ...(learned || {}), visit: (node, ranges) => seen.push([node, ranges]) });
     for (const [node, ranges] of seen) {
       const me = node.who, tot = ranges[me].reduce((s, x, i) => s + x * H[me][i].p, 0);
       if (!(tot > 0)) continue;
