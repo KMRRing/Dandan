@@ -4,10 +4,15 @@
 // node, no depth limit) at the public states the engine reaches, its ranges jittered so the net also sees ranges near them;
 // continual re-solving then cuts its subgame at a depth and asks the net at the cut.
 //
-// data:  node lab/liars/ld-value.mjs data <a> <b> <out.jsonl> [jitter=3] [passes=200] [seed=1]
+// Modicum's leaves need one value per continuation (Fable 29 Nov 12:55Z): the net then also takes the continuation and the
+// searching seat, and its data are the exact continuation values the engine asks for at its cuts (sampled).
+//
+// data:   node lab/liars/ld-value.mjs data <a> <b> <out.jsonl> [jitter=3] [passes=200] [seed=1]
+// cdata:  node lab/liars/ld-value.mjs cdata <a> <b> <out.jsonl> <policy net.json> [passes=100] [depth=2] [every=200] [seed=1]
 import fs from "node:fs";
 import { pathToFileURL } from "node:url";
-import { hands, tree, solveSubgame, continualStrategy } from "./ld-engine.mjs";
+import { hands, tree, solveSubgame, continualStrategy, modicum, exactContinuations, BIASES } from "./ld-engine.mjs";
+import { policyNet } from "./ld-policy.mjs";
 import { seeded } from "../../seats.js";
 
 /** The bids a round of these cups can see, in a fixed order: the net's one-hot of the last bid. */
@@ -50,14 +55,49 @@ export function valueNet(j, H, bids) {
     for (let o = 0; o < l.n; o++) { let s = l.b[o]; for (let i = 0; i < l.k; i++) s += l.w[o * l.k + i] * h[i]; y[o] = li < layers.length - 1 && s < 0 ? 0 : s; }
     return y;
   }, x);
-  return (n, reach) => {
-    const y = forward(inputOf(n, reach, H, bids)), n0 = H[0].length;
+  const withInput = (x, reach) => {
+    const y = forward(x), n0 = H[0].length;
     return [0, 1].map(s => { const m = mass(H, 1 - s, reach[1 - s]); return Array.from(y.subarray(s ? n0 : 0, s ? n0 + H[1].length : n0), v => v * m); });
   };
+  return Object.assign((n, reach) => withInput(inputOf(n, reach, H, bids), reach), { withInput });
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1]).href && process.argv[2] === "data") {      // run as a program, not imported
-  const [, , , a, b, out] = process.argv, arg = (k, d) => Number((process.argv.find(x => x.startsWith(`${k}=`)) || `=${d}`).split("=")[1]);
+const CHOICES = Object.keys(BIASES);
+/** A continuation's input: the public state's, then the continuation (one-hot) and the searching seat. */
+export const continuationInput = (n, r, H, bids, c, me) => [...inputOf(n, r, H, bids), ...CHOICES.map((_, k) => (k === c ? 1 : 0)), me];
+
+/** Modicum's continuation values from a net trained on exact ones: per searching seat, (node, continuation, ranges) → each
+ *  seat's counterfactual values per hand. */
+export function continuationNet(j, H, bids) {
+  const one = valueNet(j, H, bids);
+  return me => (n, c, r) => one.withInput(continuationInput(n, r, H, bids, c, me), r);
+}
+
+const programRun = import.meta.url === pathToFileURL(process.argv[1]).href, arg = (k, d) => Number((process.argv.find(x => x.startsWith(`${k}=`)) || `=${d}`).split("=")[1]);
+if (programRun && process.argv[2] === "cdata") {
+  const [, , , a, b, out, policy] = process.argv, H = [hands(+a), hands(+b)], trees = [tree(+a, +b, 0), tree(+a, +b, 1)], bids = bidIndex(trees);
+  const pj = JSON.parse(fs.readFileSync(policy, "utf8")), blue = policyNet(pj, H, pj.bids), rng = seeded(arg("seed", 1)), every = arg("every", 200);
+  fs.writeFileSync(out, JSON.stringify({ bids, hands: H.map(h => h.map(x => x.key)), choices: CHOICES }) + "\n");
+  let n = 0;
+  for (const T of trees) {
+    const memos = [0, 1].map(() => Object.fromEntries(CHOICES.map(k => [k, new Map()])));
+    const exact = [0, 1].map(me => exactContinuations(H, blue, me, memos[me]));
+    const sampled = me => (node, c, r) => {
+      const v = exact[me](node, c, r);
+      if (rng() * every < 1) {
+        const m = [0, 1].map(s => mass(H, 1 - s, r[1 - s]) || 1);
+        fs.appendFileSync(out, JSON.stringify({ x: continuationInput(node, r, H, bids, c, me), y: v.flatMap((vs, s) => vs.map(x => x / m[s])) }) + "\n");
+        n++;
+      }
+      return v;
+    };
+    continualStrategy(T, H, arg("passes", 100), { depth: arg("depth", 2), frontierFor: me => modicum(H, blue, me, null, sampled(me)) });
+  }
+  console.log(`ld-value: ${n} continuation values written to ${out}`);
+}
+
+if (programRun && process.argv[2] === "data") {      // run as a program, not imported
+  const [, , , a, b, out] = process.argv;
   const H = [hands(+a), hands(+b)], trees = [tree(+a, +b, 0), tree(+a, +b, 1)], bids = bidIndex(trees), rng = seeded(arg("seed", 1));
   const jitter = arg("jitter", 3), passes = arg("passes", 200);
   fs.writeFileSync(out, JSON.stringify({ bids, hands: H.map(h => h.map(x => x.key)) }) + "\n");
