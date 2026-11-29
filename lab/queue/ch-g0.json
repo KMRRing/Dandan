@@ -1,0 +1,8 @@
+{
+  "id": "ch-g0",
+  "script": "ch-selfplay.mjs",
+  "args": "{shard} {shards} {out} 100 20261129 sims=160 cap=300",
+  "shards": 32,
+  "timeoutMin": 60,
+  "purpose": "Chess from zero, generation 0 (Fable 23:05Z): 3,200 self-play games by the untrained net (uniform priors, value 0; the search alone finds mates), 160 simulations a move, a draw at 300 plies. Trains g1 (ch-train.yml)."
+}
