@@ -96,9 +96,34 @@ export function convPlanes({ on, half }) {
 }
 
 /** The conv net's legal-move logits and value from a position's features and its legal moves' policy indices. */
+/** The first layer from the inputs that are on: each adds its 3x3 kernel to the squares around it. About 35 of the 1,216
+ *  plane squares are on, so this is some 30x less work than the dense convolution (29 Nov: 330 ms a move at 160
+ *  simulations before, the dense layer's share). */
+function stem(x, w, bias, cout) {
+  const y = new Float32Array(cout * 64);
+  for (let o = 0; o < cout; o++) y.fill(bias[o], o * 64, o * 64 + 64);
+  for (let c = 0; c < 19; c++) for (let q = 0; q < 64; q++) {
+    const v = x[c * 64 + q];
+    if (!v) continue;
+    const qr = q >> 3, qf = q & 7;
+    for (let ky = -1; ky <= 1; ky++) {
+      const r = qr - ky;
+      if (r < 0 || r > 7) continue;
+      for (let kx = -1; kx <= 1; kx++) {
+        const f = qf - kx;
+        if (f < 0 || f > 7) continue;
+        const p = r * 8 + f, k = (ky + 1) * 3 + kx + 1;
+        for (let o = 0; o < cout; o++) y[o * 64 + p] += v * w[(o * 19 + c) * 9 + k];
+      }
+    }
+  }
+  for (let i = 0; i < y.length; i++) if (y[i] < 0) y[i] = 0;
+  return y;
+}
+
 export function forwardConv(net, feats, idx) {
   const P = net.p, ch = net.ch;
-  let h = conv(convPlanes(feats), 19, P["stem.weight"], P["stem.bias"], ch, 3, true);
+  let h = stem(convPlanes(feats), P["stem.weight"], P["stem.bias"], ch);
   for (let i = 0; i < 2 * net.blocks; i += 2) {
     const t = conv(conv(h, ch, P[`res.${i}.weight`], P[`res.${i}.bias`], ch, 3, true), ch, P[`res.${i + 1}.weight`], P[`res.${i + 1}.bias`], ch, 3, false);
     for (let j = 0; j < h.length; j++) h[j] = Math.max(0, h[j] + t[j]);
