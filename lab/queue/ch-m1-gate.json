@@ -1,0 +1,8 @@
+{
+  "id": "ch-m1-gate",
+  "script": "ch-match.mjs",
+  "args": "{shard} {shards} {out} 25 20261201 a=lab/chess/nets/g1.json b=untrained sims=160 open=6 cap=300",
+  "shards": 64,
+  "timeoutMin": 60,
+  "purpose": "Chess from zero, g1's gate (Fable 23:05Z: each generation beats the last by 2 SE): g1 against the untrained search (g0), both at 160 simulations, 1,600 colour-swapped pairs from 6 random opening plies. Read with ch-sum.mjs."
+}
