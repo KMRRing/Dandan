@@ -100,7 +100,7 @@ export function selfPlay(net, seed, opts = DEFAULTS) {
     const r = search(b, net, history, opts, rng);
     if (r.end !== undefined) { result = r.end === 0 ? 0 : (b.side === 0 ? -1 : 1); how = r.end === 0 ? "draw" : "mate"; break; }
     const me = b.side, f = features(b, history.includes(keyOf(b)));
-    positions.push({ on: f.on, half: +f.half.toFixed(3), mv: r.moves.map(m => moveIndex(m, me)), n: r.visits, side: me });
+    positions.push({ on: f.on, half: +f.half.toFixed(3), mv: r.moves.map(m => moveIndex(m, me)), n: r.visits, side: me, q: +r.value.toFixed(4) });   // q: the search's root value, the mover's
     low[me] = r.value < opts.resign ? low[me] + 1 : 0;
     if (low[me] >= opts.resignAfter) {
       if (mayResign) { result = me === 0 ? -1 : 1; how = "resign"; break; }
