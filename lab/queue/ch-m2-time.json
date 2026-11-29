@@ -1,0 +1,8 @@
+{
+  "id": "ch-m2-time",
+  "script": "ch-match.mjs",
+  "args": "{shard} {shards} {out} 10 20261204 a=lab/chess/nets/c1.json b=lab/chess/nets/g1.json sims=160 bsims=2400 open=6 cap=300",
+  "shards": 64,
+  "timeoutMin": 90,
+  "purpose": "Chess, conv against MLP at equal time a move (Fable 29 Nov 06:45Z, the match that decides the line): c1 (conv 16x2) at 160 simulations against g1 (MLP) at 2,400, both about 0.25 s a move on one core (timed 29 Nov). 640 colour-swapped pairs. Same games trained both."
+}
