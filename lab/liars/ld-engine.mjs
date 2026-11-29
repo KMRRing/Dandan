@@ -36,7 +36,7 @@ function leafCfv(leaf, H, reach) {
  *  move, and the root's counterfactual values under it (for training a value net); `keep` (a Map) gets every node's.
  *  The average, not a random iteration's strategy (ReBeL's choice): drawn afresh at each decision, independent iterations
  *  are out of step with each other and a best response took 1.3 stakes a round off the result (29 Nov, 1v1). */
-export function solveSubgame(root, H, ranges, { iters = 100, depth = Infinity, frontier = null, keep = null }) {
+export function solveSubgame(root, H, ranges, { iters = 100, depth = Infinity, frontier = null, keep = null, protect = null }) {
   const R = new Map(), S = new Map();
   const tables = n => {
     if (!R.has(n)) { R.set(n, H[n.who].map(() => new Float64Array(n.acts.length))); S.set(n, H[n.who].map(() => new Float64Array(n.acts.length))); }
@@ -67,28 +67,47 @@ export function solveSubgame(root, H, ranges, { iters = 100, depth = Infinity, f
     const out = [null, null]; out[me] = vMe; out[other] = vOther;
     return out;
   };
-  for (let t = 1; t <= iters; t++) walk(root, ranges, 0, t, now);
+  // the gadget (continual re-solving, DeepStack, Moravčík et al. 2017): with `protect`, the opponent's counterfactual values
+  // here from the solve above, each of its hands first chooses to enter the re-solve or take that value. Its entering
+  // chance then weights its range, so the re-solve can't make itself cheaper for any hand the solve above had planned
+  // against, and the drift that keeps plain re-solving exploitable is bounded by how good those values were.
+  const me = root.who, opp = 1 - me, G = protect && H[opp].map(() => [0, 0]);
+  const enter = () => G.map(([e, q]) => (e + q > 0 ? e / (e + q) : 0.5));
+  for (let t = 1; t <= iters; t++) {
+    if (!G) { walk(root, ranges, 0, t, now); continue; }
+    const f = enter(), r = [null, null];
+    r[me] = ranges[me]; r[opp] = ranges[opp].map((x, j) => x * f[j]);
+    const v = walk(root, r, 0, t, now)[opp];   // the opponent's values per hand if it enters
+    for (let j = 0; j < f.length; j++) {
+      const mean = f[j] * v[j] + (1 - f[j]) * protect[j];
+      G[j][0] = Math.max(0, G[j][0] + v[j] - mean); G[j][1] = Math.max(0, G[j][1] + protect[j] - mean);
+    }
+  }
   if (keep) for (const n of R.keys()) keep.set(n, H[n.who].map((_, h) => avg(n, h)));
-  return { strategy: H[root.who].map((_, h) => avg(root, h)), values: walk(root, ranges, 0, 0, avg) };
+  // the mover's counterfactual values at each child under the average, against the opponent's true range (the gadget's
+  // entering chance is a device of the re-solve, not a move of the opponent's): what the next re-solve protects
+  const strategy = H[me].map((_, h) => avg(root, h));
+  const next = root.kids.map(k => walk(k, ranges, 1, 0, avg)[me]);
+  return { strategy, values: walk(root, ranges, 0, 0, avg), next };
 }
 
 /** The engine's strategy over a whole round, as ld-small's exploitability() takes it: at every public node the search's
- *  root strategy, from the ranges its own earlier choices imply. `search(node, ranges)` returns the root strategy per hand. */
-export function engineStrategy(T, H, search) {
+ *  root strategy, from the Bayes ranges its own earlier choices imply; each re-solve after the first
+ *  protects the opponent's values that the previous one (the opponent's own, a move earlier) left at this node. Ranges stay
+ *  unnormalised (products of the engine's own chances), so they and the protected values keep one scale. */
+export function continualStrategy(T, H, iters) {
   const table = new Map();
-  const walk = (n, ranges) => {
+  const walk = (n, ranges, protect) => {
     if (n.leaf) return;
-    const sig = search(n, ranges);
+    const { strategy: sig, next } = solveSubgame(n, H, ranges, { iters, protect });
     table.set(n, sig);
-    n.kids.forEach((k, ai) => {
+    n.kids.forEach((k, a) => {
       const r = [ranges[0], ranges[1]];
-      r[n.who] = ranges[n.who].map((x, h) => x * sig[h][ai]);
-      const tot = r[n.who].reduce((s, x) => s + x, 0);
-      if (tot > 1e-12) walk(k, [r[0].map(x => x / Math.max(...r[0], 1e-300)), r[1].map(x => x / Math.max(...r[1], 1e-300))]);
-      else table.set(k, null);                            // never reached by this engine: any strategy will do
+      r[n.who] = ranges[n.who].map((x, h) => x * sig[h][a]);
+      if (r[n.who].some(x => x > 1e-15)) walk(k, r, next[a]);
     });
   };
-  walk(T.root, [H[0].map(() => 1), H[1].map(() => 1)]);
+  walk(T.root, [H[0].map(() => 1), H[1].map(() => 1)], null);
   return (n, h) => table.get(n)?.[h] || uniform(n);
 }
 
