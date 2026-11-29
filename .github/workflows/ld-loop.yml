@@ -1,0 +1,40 @@
+name: Liar's Dice loop
+# The policy-engine loop with no CFR anywhere (Fable 29 Nov 19:00Z): from a uniform blueprint, each iteration runs the engine
+# over the current policy net at every public node (ld-gate.mjs: gate 1's exact read, and the next policy data from the
+# same run), then trains the next policy net (ld_policy.py) and commits it as lab/liars/nets/<a>v<b>-p<i>.json.
+on:
+  workflow_dispatch:
+    inputs:
+      a: { description: "Dice of seat 0", required: true, default: "2" }
+      b: { description: "Dice of seat 1", required: true, default: "1" }
+      iterations: { description: "Iterations", required: true, default: "4" }
+      start: { description: "The first iteration's blueprint: uniform, or a net in the repo", required: true, default: "uniform" }
+      first: { description: "Number of the first net written", required: true, default: "1" }
+      passes: { description: "Passes a re-solve", required: true, default: "100" }
+      depth: { description: "The cut, in plies", required: true, default: "2" }
+permissions:
+  contents: write
+jobs:
+  loop:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Loop
+        run: |
+          pip install -q torch --index-url https://download.pytorch.org/whl/cpu
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          mkdir -p lab/liars/nets
+          size="${{ inputs.a }}v${{ inputs.b }}"; blue="${{ inputs.start }}"; i=${{ inputs.first }}
+          for k in $(seq 1 ${{ inputs.iterations }}); do
+            node --max-old-space-size=6500 lab/liars/ld-gate.mjs ${{ inputs.a }} ${{ inputs.b }} blueprint=$blue passes=${{ inputs.passes }} depth=${{ inputs.depth }} data=$RUNNER_TEMP/p.jsonl | tee -a "$GITHUB_STEP_SUMMARY"
+            python3 lab/liars/ld_policy.py $RUNNER_TEMP/p.jsonl --out lab/liars/nets/$size-p$i.json | tail -2 | tee -a "$GITHUB_STEP_SUMMARY"
+            git add lab/liars/nets && git commit -q -m "Liar's Dice loop: $size policy net p$i (from $blue)" || true
+            for t in 1 2 3 4 5; do if git pull -q --rebase origin main && git push -q origin HEAD:main; then break; fi; sleep 10; done
+            blue=lab/liars/nets/$size-p$i.json; i=$((i + 1))
+          done

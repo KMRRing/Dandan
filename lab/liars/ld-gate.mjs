@@ -1,23 +1,45 @@
 // Liar's Dice's gate 1, read exactly (Fable 28 Nov 2026 23:05Z, 29 Nov 08:50Z): the engine (continual re-solving, cut at a
 // depth with Modicum's leaves over a blueprint) is re-solved at every public node of a small game's round, and a perfect
-// opponent's gain against it measured, beside the blueprint's own and Codex Hard's (1v1 0.181, 2v1 0.310). The blueprint
-// stands in for the policy net: a CFR+ solve of the whole round stopped early.
-// usage: node lab/liars/ld-gate.mjs <a> <b> [blueprint passes=30] [passes=100] [depth=2]
+// opponent's gain against it measured, beside the blueprint's own and Codex Hard's (1v1 0.181, 2v1 0.310).
+// The blueprint is a CFR+ solve stopped early (bp=<passes>), or the policy net (blueprint=<file>; "uniform" for none, the
+// loop's start: Fable 29 Nov 19:00Z, 2v1 with no CFR anywhere). With data=<file>, the engine's strategies at the states it
+// reaches are written as the policy net's next data (ld-policy.mjs's format): one engine run is the gate and the loop's step.
+// usage: node lab/liars/ld-gate.mjs <a> <b> [bp=30 | blueprint=<file>|uniform] [passes=100] [depth=2] [data=<out.jsonl>]
+import fs from "node:fs";
 import { hands, tree, continualStrategy, modicum, BIASES } from "./ld-engine.mjs";
 import { bestResponse, solver } from "./ld-small.mjs";
+import { bidIndex, inputOf } from "./ld-value.mjs";
+import { policyNet, actionList } from "./ld-policy.mjs";
 
-const [a, b, bp = 30, passes = 100, depth = 2] = process.argv.slice(2).map(Number), H = [hands(a), hands(b)];
+const [a, b] = process.argv.slice(2, 4).map(Number), H = [hands(a), hands(b)];
+const opt = (k, d) => { const x = process.argv.find(y => y.startsWith(`${k}=`)); return x ? x.slice(k.length + 1) : d; };
+const passes = Number(opt("passes", 100)), depth = Number(opt("depth", 2)), file = opt("blueprint", ""), out = opt("data", "");
+const bids = bidIndex([tree(a, b, 0), tree(a, b, 1)]), acts = actionList(bids);
 const half = (T, sig) => (bestResponse(T, H, 0, sig) + bestResponse(T, H, 1, sig)) / 2;
-let eBlue = 0, eEngine = 0;
+if (out) fs.writeFileSync(out, JSON.stringify({ bids, actions: acts, hands: H.map(h => h.map(x => x.key)) }) + "\n");
+let eBlue = 0, eEngine = 0, rows = 0;
 const t0 = Date.now();
 for (const starter of [0, 1]) {                       // one starter at a time: the payoff matrices of one tree are what fits
-  const T = tree(a, b, starter), s = solver(T, H);
-  for (let t = 1; t <= bp; t++) s.step(t);
-  const blue = (n, h) => s.avg(n, h), memo = [0, 1].map(() => Object.fromEntries(Object.keys(BIASES).map(k => [k, new Map()])));
-  let done = 0;
-  const sig = continualStrategy(T, H, passes, { depth, frontierFor: me => modicum(H, blue, me, memo[me]), visit: () => { if (++done % 20000 === 0) console.log(`  starter ${starter}: ${done} re-solves (${((Date.now() - t0) / 60000).toFixed(1)} min)`); } });
+  const T = tree(a, b, starter);
+  let blue, name;
+  if (file === "uniform") { blue = n => n.acts.map(() => 1 / n.acts.length); name = "uniform"; }
+  else if (file) { const j = JSON.parse(fs.readFileSync(file, "utf8")); blue = policyNet(j, H, j.bids); name = `policy net ${file}`; }
+  else { const s = solver(T, H), bp = Number(opt("bp", 30)); for (let t = 1; t <= bp; t++) s.step(t); blue = (n, h) => s.avg(n, h); name = `${bp} CFR+ passes`; }
+  const memo = [0, 1].map(() => Object.fromEntries(Object.keys(BIASES).map(k => [k, new Map()])));
+  const seen = [];
+  const sig = continualStrategy(T, H, passes, { depth, frontierFor: me => modicum(H, blue, me, memo[me]), visit: (n, r) => {
+    if (out) seen.push([n, r]);
+    if ((seen.length || 0) % 20000 === 0 && seen.length) console.log(`  starter ${starter}: ${seen.length} re-solves (${((Date.now() - t0) / 60000).toFixed(1)} min)`);
+  } });
   const eb = half(T, blue), ee = half(T, sig);
-  console.log(`starter ${starter}: blueprint ${eb.toFixed(4)}, engine ${ee.toFixed(4)} (${done} re-solves)`);
+  console.log(`starter ${starter}: blueprint (${name}) ${eb.toFixed(4)}, engine ${ee.toFixed(4)}`);
   eBlue += eb / 2; eEngine += ee / 2;
+  for (const [n, r] of seen) {
+    const me = n.who, tot = r[me].reduce((s, x, i) => s + x * H[me][i].p, 0);
+    if (!(tot > 0)) continue;
+    fs.appendFileSync(out, JSON.stringify({ x: inputOf(n, H.map(hs => hs.map(() => 1)), H, bids), who: me, legal: n.acts.map(x => acts.indexOf(x)),
+      w: r[me].map((x, i) => x * H[me][i].p / tot), p: H[me].map((_, h) => sig(n, h)) }) + "\n");
+    rows++;
+  }
 }
-console.log(`ld-gate ${a}v${b}: blueprint (${bp} CFR+ passes) exploitability ${eBlue.toFixed(4)}; engine (continual re-solving, depth ${depth}, Modicum k=${Object.keys(BIASES).length}, ${passes} passes) ${eEngine.toFixed(4)} stakes a round (${((Date.now() - t0) / 60000).toFixed(0)} min)`);
+console.log(`ld-gate ${a}v${b}: blueprint exploitability ${eBlue.toFixed(4)}; engine (continual re-solving, depth ${depth}, Modicum k=${Object.keys(BIASES).length}, ${passes} passes) ${eEngine.toFixed(4)} stakes a round (${((Date.now() - t0) / 60000).toFixed(0)} min)${out ? `; ${rows} policy states written to ${out}` : ""}`);
