@@ -23,6 +23,14 @@ jobs:
         run: |
           mkdir -p lab/liars/solved
           node --max-old-space-size=6000 lab/liars/ld-small.mjs "${{ inputs.a }}" "${{ inputs.b }}" "${{ inputs.iterations }}" ${{ inputs.bot && format('--bot {0}', inputs.bot) || '' }} --out "lab/liars/solved/${{ inputs.a }}v${{ inputs.b }}.json" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Compress a large solution
+        run: |
+          # GitHub refuses files over 100 MB (2v1's was 111 MB as JSON, 29 Nov): over 50 MB it is kept gzipped
+          f="lab/liars/solved/${{ inputs.a }}v${{ inputs.b }}.json"
+          if [ "$(stat -c %s "$f")" -gt 50000000 ]; then gzip -9 -f "$f"; fi
+          ls -l lab/liars/solved
+      - uses: actions/upload-artifact@v4
+        with: { name: "ld-solved-${{ inputs.a }}v${{ inputs.b }}", path: lab/liars/solved/${{ inputs.a }}v${{ inputs.b }}.json* }
       - name: Commit
         run: |
           git config user.name "github-actions[bot]"
