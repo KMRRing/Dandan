@@ -25,7 +25,7 @@ export function policyNet(j, H, bids) {
   const cache = new Map();
   // the blueprint is a strategy of the round, so it can't depend on ranges the search moves: it sees the public state with
   // the ranges the blueprint's own play implies, approximated by uniform ranges (the net then learns the round's average)
-  return (n, h) => {
+  return Object.assign((n, h) => {
     let rows = cache.get(n);
     if (!rows) {
       const y = forward(inputOf(n, H.map(hs => hs.map(() => 1)), H, bids)), K = acts.length, idx = n.acts.map(a => acts.indexOf(a));
@@ -36,7 +36,7 @@ export function policyNet(j, H, bids) {
       cache.set(n, rows);
     }
     return rows[h];
-  };
+  }, { markov: true });                                // it sees only the public state (exactContinuations keys on it)
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href && process.argv[2] === "data") {      // run as a program, not imported

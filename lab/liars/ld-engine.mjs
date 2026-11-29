@@ -139,12 +139,15 @@ const lastOf = n => parseBid(n.hist.trim().split(" ").filter(Boolean).pop() || "
 /** Seat 0's payoff for each pair of hands below `n` when seat `s` plays `blueprint` and the other seat its `bias` of it,
  *  flat (hand of seat 0 × hands of seat 1 + hand of seat 1), float32: 2v1 has 195k decision nodes a starter, and nested
  *  arrays of doubles took 4 GB for one. */
-export function payoffMatrix(n, H, blueprint, s, bias, memo) {
+export function payoffMatrix(n, H, blueprint, s, bias, memo, markov = false) {
   const nJ = H[1].length;
   if (n.leaf) return (n.F ||= Float32Array.from(leafU(n, H).flat()));
-  const hit = memo.get(n);
+  // a blueprint that sees only the public state (the policy net) plays the same below every history reaching it, and the
+  // round's future depends only on the last bid and who moves: one matrix per public state, not per history (29 Nov: 2v1's
+  // 195k decision nodes a starter share 2 x its bids' states)
+  const key = markov ? publicKey(n) : n, hit = memo.get(key);
   if (hit) return hit;
-  const kids = n.kids.map(k => payoffMatrix(k, H, blueprint, s, bias, memo)), prev = lastOf(n);
+  const kids = n.kids.map(k => payoffMatrix(k, H, blueprint, s, bias, memo, markov)), prev = lastOf(n);
   const rows = H[n.who].map((_, h) => {
     const p = blueprint(n, h);
     if (n.who === s) return p;
@@ -158,22 +161,23 @@ export function payoffMatrix(n, H, blueprint, s, bias, memo) {
     for (let a = 0; a < kids.length; a++) v += r[a] * kids[a][i * nJ + j];
     M[i * nJ + j] = v;
   }
-  memo.set(n, M);
+  memo.set(key, M);
   return M;
 }
+const publicKey = n => `${n.hist.trim().split(" ").filter(Boolean).pop() || ""}|${n.who}`;
 
 /** The exact values of the continuations (payoffMatrix): for continuation `c` at `n`, searcher `me`, ranges `r`, each seat's
  *  counterfactual value per hand. A value net can stand in (ld-value.mjs continuationNet). */
-export function exactContinuations(H, blueprint, me, memos = Object.fromEntries(Object.keys(BIASES).map(b => [b, new Map()]))) {
+export function exactContinuations(H, blueprint, me, memos = Object.fromEntries(Object.keys(BIASES).map(b => [b, new Map()])), markov = blueprint.markov === true) {
   const choices = Object.keys(BIASES), nJ = H[1].length;
   return (n, c, r) => {
-    const M = payoffMatrix(n, H, blueprint, me, BIASES[choices[c]], memos[choices[c]]);
+    const M = payoffMatrix(n, H, blueprint, me, BIASES[choices[c]], memos[choices[c]], markov);
     return [H[0].map((_, i) => H[1].reduce((acc, hj, j) => acc + hj.p * r[1][j] * M[i * nJ + j], 0)),
             H[1].map((_, j) => -H[0].reduce((acc, hi, i) => acc + hi.p * r[0][i] * M[i * nJ + j], 0))];
   };
 }
 
-export function modicum(H, blueprint, me, memos, values = exactContinuations(H, blueprint, me, memos)) {
+export function modicum(H, blueprint, me, memos, values = exactContinuations(H, blueprint, me, memos ?? undefined)) {
   const opp = 1 - me, choices = Object.keys(BIASES), R = new Map(), S = new Map();
   return (n, reach, t, average) => {
     if (!R.has(n)) { R.set(n, H[opp].map(() => new Float64Array(choices.length))); S.set(n, H[opp].map(() => new Float64Array(choices.length))); }

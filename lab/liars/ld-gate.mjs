@@ -22,7 +22,7 @@ const t0 = Date.now();
 for (const starter of [0, 1]) {                       // one starter at a time: the payoff matrices of one tree are what fits
   const T = tree(a, b, starter);
   let blue, name;
-  if (file === "uniform") { blue = n => n.acts.map(() => 1 / n.acts.length); name = "uniform"; }
+  if (file === "uniform") { blue = Object.assign(n => n.acts.map(() => 1 / n.acts.length), { markov: true }); name = "uniform"; }
   else if (file) { const j = JSON.parse(fs.readFileSync(file, "utf8")); blue = policyNet(j, H, j.bids); name = `policy net ${file}`; }
   else { const s = solver(T, H), bp = Number(opt("bp", 30)); for (let t = 1; t <= bp; t++) s.step(t); blue = (n, h) => s.avg(n, h); name = `${bp} CFR+ passes`; }
   const memo = [0, 1].map(() => Object.fromEntries(Object.keys(BIASES).map(k => [k, new Map()])));
