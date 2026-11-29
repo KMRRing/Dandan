@@ -14,12 +14,19 @@ export const keyOf = b => { let k = ""; for (let s = 0; s < 120; s++) { if (s & 
 
 /** Whether the game is over here, from the side to move: null (it goes on), or its score (-1 mated, 0 a draw). */
 export function ended(b, moves, history) {
-  if (!moves.length) return b.inCheck() ? -1 : 0;
-  if (b.half >= 100 || b.bare()) return 0;
+  const k = endKind(b, moves, history);
+  return k === null ? null : k === "mate" ? -1 : 0;
+}
+
+/** How the game ended here, or null: mate, stalemate, fifty (moves), bare (kings), repetition (third time). */
+export function endKind(b, moves, history) {
+  if (!moves.length) return b.inCheck() ? "mate" : "stalemate";
+  if (b.half >= 100) return "fifty";
+  if (b.bare()) return "bare";
   const k = keyOf(b);
   let seen = 0;
   for (const x of history) if (x === k) seen++;
-  return seen >= 2 ? 0 : null;                         // third time
+  return seen >= 2 ? "repetition" : null;
 }
 
 class Node {

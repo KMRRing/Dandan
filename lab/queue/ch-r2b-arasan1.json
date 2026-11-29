@@ -1,0 +1,8 @@
+{
+  "id": "ch-r2b-arasan1",
+  "script": "ch-match.mjs",
+  "args": "{shard} {shards} {out} 10 20261202 a=lab/chess/nets/g2.json b=arasan:1 sims=160 open=6 cap=300",
+  "shards": 32,
+  "timeoutMin": 60,
+  "purpose": "Chess, the Arasan drop diagnosed (Fable 29 Nov 12:55Z): ch-r2-arasan1 played again on g1's seeds (20261202, so g1 and g2 meet the same openings: paired), now recording how each game ended (mate, stalemate, fifty, repetition, bare, cap), A's material at the end and the moves. g1 0.453 (667), g2 0.402 (631)."
+}
