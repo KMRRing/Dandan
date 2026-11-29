@@ -1,0 +1,38 @@
+"""Liar's Dice's policy net (lab/liars/ld-policy.mjs has the data and the forward): public state in, a distribution over the
+round's actions per hand of the seat to move out (illegal actions masked), trained by cross-entropy on the engine's own
+strategies, each hand weighted by its reach.
+usage: python3 lab/liars/ld_policy.py <data.jsonl> --out <net.json> [--h 128,128] [--epochs 300] [--lr 2e-3]"""
+import argparse, json, random
+import torch, torch.nn as nn, torch.nn.functional as F
+
+ap = argparse.ArgumentParser(); ap.add_argument("data"); ap.add_argument("--out", required=True)
+ap.add_argument("--h", default="128,128"); ap.add_argument("--epochs", type=int, default=300); ap.add_argument("--lr", type=float, default=2e-3)
+a = ap.parse_args(); random.seed(1); torch.manual_seed(1)
+lines = open(a.data).read().split("\n"); head = json.loads(lines[0]); rows = [json.loads(l) for l in lines[1:] if l]
+K, nh = len(head["actions"]), max(len(h) for h in head["hands"])
+x = torch.tensor([r["x"] for r in rows], dtype=torch.float32)
+mask = torch.zeros(len(rows), K, dtype=torch.bool); target = torch.zeros(len(rows), nh, K); w = torch.zeros(len(rows), nh)
+for i, r in enumerate(rows):
+    mask[i, r["legal"]] = True
+    for h, (wh, ph) in enumerate(zip(r["w"], r["p"])): w[i, h] = wh; target[i, h, r["legal"]] = torch.tensor(ph)
+dims = [x.shape[1]] + [int(h) for h in a.h.split(",")] + [nh * K]
+mods = []
+for i in range(len(dims) - 1):
+    mods.append(nn.Linear(dims[i], dims[i + 1]))
+    if i < len(dims) - 2: mods.append(nn.ReLU())
+net = nn.Sequential(*mods); opt = torch.optim.Adam(net.parameters(), lr=a.lr); sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, a.epochs)
+def loss_of(b):
+    lp = F.log_softmax(net(x[b]).view(-1, nh, K).masked_fill(~mask[b].unsqueeze(1), -1e9), 2)
+    ent = -(target[b] * torch.log(target[b].clamp_min(1e-12))).sum(2)
+    return ((-(target[b] * lp).sum(2) - ent) * w[b]).sum(1).mean()          # reach-weighted KL to the engine's strategy
+print(f"ld_policy: {len(rows)} public states, {K} actions, {nh} hands")
+for e in range(a.epochs):
+    idx = torch.randperm(len(rows))
+    for s in range(0, len(idx), 128):
+        l = loss_of(idx[s:s + 128]); opt.zero_grad(); l.backward(); opt.step()
+    sched.step()
+    if (e + 1) % (a.epochs // 6) == 0:
+        with torch.no_grad(): print(f"ld_policy: epoch {e + 1}: reach-weighted KL {loss_of(torch.arange(len(rows))):.5f}", flush=True)
+layers = [m for m in net if isinstance(m, nn.Linear)]
+json.dump({"actions": head["actions"], "bids": head["bids"], "layers": [{"n": l.out_features, "k": l.in_features, "w": l.weight.detach().flatten().tolist(), "b": l.bias.detach().tolist()} for l in layers]}, open(a.out, "w"))
+print(f"ld_policy: written {a.out}")

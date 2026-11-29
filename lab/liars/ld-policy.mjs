@@ -1,0 +1,60 @@
+// Liar's Dice's policy net, the blueprint Modicum's leaves need at sizes no CFR solve reaches (Exec 29 Nov 12:45Z): public
+// state in (ld-value.mjs inputOf), for each hand of the seat to move a distribution over the round's actions (every bid,
+// 开, 劈) out, the illegal ones masked. Trained on the engine's own strategies at the public states it reaches, each hand's
+// row weighted by its reach (a hand that never gets there teaches nothing).
+//
+// data:  node lab/liars/ld-policy.mjs data <a> <b> <out.jsonl> [passes=100] [jitter=2] [seed=1]
+import fs from "node:fs";
+import { pathToFileURL } from "node:url";
+import { hands, tree, continualStrategy } from "./ld-engine.mjs";
+import { bidIndex, inputOf } from "./ld-value.mjs";
+import { seeded } from "../../seats.js";
+
+/** The fixed action list: the bids in bidIndex()'s order, then 开 and 劈. */
+export const actionList = bids => [...bids, "kai", "pi"];
+
+/** A blueprint from a net file ({ actions, layers }): (node, hand) → the node's action probabilities. */
+export function policyNet(j, H, bids) {
+  const layers = j.layers.map(l => ({ ...l, w: Float64Array.from(l.w), b: Float64Array.from(l.b) })), acts = actionList(bids);
+  const forward = x => layers.reduce((h, l, li) => {
+    const y = new Float64Array(l.n);
+    for (let o = 0; o < l.n; o++) { let s = l.b[o]; for (let i = 0; i < l.k; i++) s += l.w[o * l.k + i] * h[i]; y[o] = li < layers.length - 1 && s < 0 ? 0 : s; }
+    return y;
+  }, x);
+  const cache = new Map();
+  // the blueprint is a strategy of the round, so it can't depend on ranges the search moves: it sees the public state with
+  // the ranges the blueprint's own play implies, approximated by uniform ranges (the net then learns the round's average)
+  return (n, h) => {
+    let rows = cache.get(n);
+    if (!rows) {
+      const y = forward(inputOf(n, H.map(hs => hs.map(() => 1)), H, bids)), K = acts.length, idx = n.acts.map(a => acts.indexOf(a));
+      rows = H[n.who].map((_, hh) => {
+        const z = idx.map(i => y[hh * K + i]), top = Math.max(...z), e = z.map(v => Math.exp(v - top)), t = e.reduce((a, v) => a + v, 0);
+        return e.map(v => v / t);
+      });
+      cache.set(n, rows);
+    }
+    return rows[h];
+  };
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1]).href && process.argv[2] === "data") {      // run as a program, not imported
+  const [, , , a, b, out] = process.argv, arg = (k, d) => Number((process.argv.find(x => x.startsWith(`${k}=`)) || `=${d}`).split("=")[1]);
+  const H = [hands(+a), hands(+b)], trees = [tree(+a, +b, 0), tree(+a, +b, 1)], bids = bidIndex(trees), acts = actionList(bids);
+  fs.writeFileSync(out, JSON.stringify({ bids, actions: acts, hands: H.map(h => h.map(x => x.key)) }) + "\n");
+  let n = 0;
+  for (const T of trees) {
+    const seen = [];
+    const sig = continualStrategy(T, H, arg("passes", 100), { visit: (node, ranges) => seen.push([node, ranges]) });
+    for (const [node, ranges] of seen) {
+      const me = node.who, tot = ranges[me].reduce((s, x, i) => s + x * H[me][i].p, 0);
+      if (!(tot > 0)) continue;
+      fs.appendFileSync(out, JSON.stringify({
+        x: inputOf(node, H.map(hs => hs.map(() => 1)), H, bids), who: me, legal: node.acts.map(x => acts.indexOf(x)),
+        w: ranges[me].map((x, i) => x * H[me][i].p / tot), p: H[me].map((_, h) => sig(node, h)),
+      }) + "\n");
+      n++;
+    }
+  }
+  console.log(`ld-policy: ${n} public states written to ${out}`);
+}

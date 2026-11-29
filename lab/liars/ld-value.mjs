@@ -6,6 +6,7 @@
 //
 // data:  node lab/liars/ld-value.mjs data <a> <b> <out.jsonl> [jitter=3] [passes=200] [seed=1]
 import fs from "node:fs";
+import { pathToFileURL } from "node:url";
 import { hands, tree, solveSubgame, continualStrategy } from "./ld-engine.mjs";
 import { seeded } from "../../seats.js";
 
@@ -55,7 +56,7 @@ export function valueNet(j, H, bids) {
   };
 }
 
-if (process.argv[2] === "data") {
+if (import.meta.url === pathToFileURL(process.argv[1]).href && process.argv[2] === "data") {      // run as a program, not imported
   const [, , , a, b, out] = process.argv, arg = (k, d) => Number((process.argv.find(x => x.startsWith(`${k}=`)) || `=${d}`).split("=")[1]);
   const H = [hands(+a), hands(+b)], trees = [tree(+a, +b, 0), tree(+a, +b, 1)], bids = bidIndex(trees), rng = seeded(arg("seed", 1));
   const jitter = arg("jitter", 3), passes = arg("passes", 200);
