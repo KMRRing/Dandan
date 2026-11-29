@@ -3,8 +3,9 @@
 // side's), castling rights (own two, the other's two), the en passant file, the fifty-move count / 100 and a repetition
 // flag: 783 inputs, about 35 of them on. A move is from-square * 64 + to-square in that turned view (a queen promotion is
 // the plain move), and underpromotions take 72 more indices (from file × left/straight/right × knight/bishop/rook): 4,168.
-// The net is a trunk (ReLU layers) with two heads: the policy's logit for each legal move, computed only for those, and the
-// value (tanh, the side to move's expected score in -1..1).
+// The net is a trunk with two heads: the policy's logit for each legal move, computed only for those, and the value (tanh,
+// the side to move's expected score in -1..1). The trunk is dense ReLU layers, or (kind "conv", Fable 29 Nov 04:45Z) 3x3
+// convolutions over the same inputs as 19 planes of the board, weights shared across squares (ch_train.py Conv).
 import { WHITE, BLACK, moveFrom, moveTo, movePromo, KNIGHT, QUEEN } from "./ch-board.js";
 
 export const N_IN = 783, N_POLICY = 4168;
@@ -41,6 +42,7 @@ const f32 = b64 => { const u = Uint8Array.from(Buffer.from(b64, "base64")); retu
  *  float32 or plain arrays; `null` is the untrained net (uniform policy, value 0). */
 export function loadNet(j) {
   if (!j) return null;
+  if (j.kind === "conv") return { kind: "conv", ch: j.ch, blocks: j.blocks, name: j.name || "net", p: Object.fromEntries(Object.entries(j.params).map(([k, v]) => [k, f32(v)])) };
   const arr = x => (typeof x === "string" ? f32(x) : Float32Array.from(x.flat ? x.flat() : x));
   const layer = l => ({ n: l.n, k: l.k, w: arr(l.w), b: arr(l.b) });
   const trunk = j.trunk.map(layer), first = trunk[0], wt = new Float32Array(first.n * first.k);
@@ -55,9 +57,66 @@ const dense = (l, x, relu) => {
   return y;
 };
 
+/** A 3x3 (k 3, padding 1) or 1x1 convolution over planes of 64 squares, torch's weight layout [out][in][k][k]. */
+function conv(x, cin, w, bias, cout, k, relu) {
+  const y = new Float32Array(cout * 64);
+  for (let o = 0; o < cout; o++) {
+    const acc = y.subarray(o * 64, o * 64 + 64);
+    acc.fill(bias[o]);
+    for (let c = 0; c < cin; c++) {
+      const src = c * 64;
+      if (k === 1) { const wk = w[o * cin + c]; for (let i = 0; i < 64; i++) acc[i] += wk * x[src + i]; continue; }
+      const base = (o * cin + c) * 9;
+      for (let ky = -1; ky <= 1; ky++) for (let kx = -1; kx <= 1; kx++) {
+        const wk = w[base + (ky + 1) * 3 + kx + 1];
+        if (!wk) continue;
+        for (let r = Math.max(0, -ky); r < Math.min(8, 8 - ky); r++) {
+          const row = r * 8, srow = src + (r + ky) * 8 + kx;
+          for (let f = Math.max(0, -kx); f < Math.min(8, 8 - kx); f++) acc[row + f] += wk * x[srow + f];
+        }
+      }
+    }
+    if (relu) for (let i = 0; i < 64; i++) if (acc[i] < 0) acc[i] = 0;
+  }
+  return y;
+}
+
+/** The 19 input planes (ch_train.py Conv.planes): 12 piece planes, the castling rights, the en passant file, the fifty-move
+ *  count and repetition. */
+export function convPlanes({ on, half }) {
+  const x = new Float32Array(19 * 64);
+  for (const i of on) {
+    if (i < 768) x[i] = 1;
+    else if (i < 772) x.fill(1, (12 + i - 768) * 64, (13 + i - 768) * 64);
+    else if (i < 780) for (let r = 0; r < 8; r++) x[16 * 64 + r * 8 + (i - 772)] = 1;
+    else if (i === 781) x.fill(1, 18 * 64, 19 * 64);
+  }
+  if (half) x.fill(half, 17 * 64, 18 * 64);
+  return x;
+}
+
+/** The conv net's legal-move logits and value from a position's features and its legal moves' policy indices. */
+export function forwardConv(net, feats, idx) {
+  const P = net.p, ch = net.ch;
+  let h = conv(convPlanes(feats), 19, P["stem.weight"], P["stem.bias"], ch, 3, true);
+  for (let i = 0; i < 2 * net.blocks; i += 2) {
+    const t = conv(conv(h, ch, P[`res.${i}.weight`], P[`res.${i}.bias`], ch, 3, true), ch, P[`res.${i + 1}.weight`], P[`res.${i + 1}.bias`], ch, 3, false);
+    for (let j = 0; j < h.length; j++) h[j] = Math.max(0, h[j] + t[j]);
+  }
+  const ph = conv(h, ch, P["ph.weight"], P["ph.bias"], 2, 1, true), W = P["policy.weight"], B = P["policy.bias"];
+  const logits = idx.map(i => { const r = i * 128; let s = B[i]; for (let k = 0; k < 128; k++) s += W[r + k] * ph[k]; return s; });
+  const vh = conv(h, ch, P["vh.weight"], P["vh.bias"], 1, 1, true);
+  const v1 = dense({ n: 64, k: 64, w: P["v1.weight"], b: P["v1.bias"] }, vh, true), v2 = dense({ n: 1, k: 64, w: P["v2.weight"], b: P["v2.bias"] }, v1, false);
+  return { logits, value: Math.tanh(v2[0]) };
+}
+
 /** The net on a position: the legal moves' prior probabilities (softmax over their logits) and the value. */
 export function evaluate(net, b, moves, repeated = false) {
   if (!net) return { priors: moves.map(() => 1 / moves.length), value: 0 };
+  if (net.kind === "conv") {
+    const { logits, value } = forwardConv(net, features(b, repeated), moves.map(m => moveIndex(m, b.side))), top = Math.max(...logits), e = logits.map(x => Math.exp(x - top)), tot = e.reduce((a, x) => a + x, 0);
+    return { priors: e.map(x => x / tot), value };
+  }
   const { on, half } = features(b, repeated), first = net.trunk[0];
   let h = Float32Array.from(first.b);
   for (const i of on) { const col = i * first.n; for (let o = 0; o < first.n; o++) h[o] += first.wt[col + o]; }

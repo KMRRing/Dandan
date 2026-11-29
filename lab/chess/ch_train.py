@@ -18,6 +18,8 @@ ap.add_argument("--hold", type=float, default=0.05, help="share of games held ou
 ap.add_argument("--per-game", type=int, default=0, help="positions drawn from each game an epoch (0: all); a game's positions share one result, so all of them let the value learn the game, not the position")
 ap.add_argument("--wd", type=float, default=1e-4)
 ap.add_argument("--pw", type=float, default=1.0, help="the policy loss's weight against the value's")
+ap.add_argument("--arch", default="mlp", choices=["mlp", "conv"], help="mlp: --h dense layers; conv: --ch channels, --blocks residual blocks of 3x3 (weights shared across squares; Fable 29 Nov 04:45Z, 16x2)")
+ap.add_argument("--ch", type=int, default=16); ap.add_argument("--blocks", type=int, default=2)
 a = ap.parse_args()
 torch.manual_seed(1); random.seed(1)
 
@@ -73,9 +75,37 @@ class Net(nn.Module):
         logits = torch.gather(self.policy(x), 1, moves)          # the legal moves' logits only
         return logits, torch.tanh(self.v2(F.relu(self.v1(x)))).squeeze(1)
 
-net = Net()
+class Conv(nn.Module):
+    """The same inputs as 19 planes of the 8x8 board (ch-net.js convPlanes): the 12 piece planes, the four castling rights,
+    the en passant file and the fifty-move count and repetition as constant planes. Heads as AlphaZero's: a 1x1 conv to 2
+    planes then the legal moves' logits, a 1x1 conv to 1 plane then 64 then the value."""
+    def __init__(self, ch, blocks):
+        super().__init__()
+        self.stem = nn.Conv2d(19, ch, 3, padding=1)
+        self.res = nn.ModuleList(nn.Conv2d(ch, ch, 3, padding=1) for _ in range(2 * blocks))
+        self.ph, self.policy = nn.Conv2d(ch, 2, 1), nn.Linear(128, N_POLICY)
+        self.vh, self.v1, self.v2 = nn.Conv2d(ch, 1, 1), nn.Linear(64, 64), nn.Linear(64, 1)
+    @staticmethod
+    def planes(x):
+        B = x.shape[0]
+        pieces = x[:, :768].view(B, 12, 8, 8)
+        const = lambda c: c.view(B, -1, 1, 1).expand(B, c.shape[1] if c.dim() > 1 else 1, 8, 8)
+        ep = x[:, 772:780].view(B, 1, 1, 8).expand(B, 1, 8, 8)
+        return torch.cat([pieces, const(x[:, 768:772]), ep, const(x[:, 780:781]), const(x[:, 781:782])], 1)
+    def forward(self, x, moves):
+        h = F.relu(self.stem(self.planes(x)))
+        for i in range(0, len(self.res), 2): h = F.relu(h + self.res[i + 1](F.relu(self.res[i](h))))
+        logits = torch.gather(self.policy(F.relu(self.ph(h)).flatten(1)), 1, moves)
+        v = torch.tanh(self.v2(F.relu(self.v1(F.relu(self.vh(h)).flatten(1))))).squeeze(1)
+        return logits, v
+
+net = Net() if a.arch == "mlp" else Conv(a.ch, a.blocks)
 def load(path):
     j = json.load(open(path))
+    if j.get("kind") == "conv":
+        with torch.no_grad():
+            for k, t in net.state_dict().items(): t.copy_(torch.tensor(np.frombuffer(base64.b64decode(j["params"][k]), dtype="<f4").reshape(t.shape).copy()))
+        return
     f = lambda s, shape: torch.tensor(np.frombuffer(base64.b64decode(s), dtype="<f4").reshape(shape).copy())
     with torch.no_grad():
         for l, d in zip(net.trunk, j["trunk"]): l.weight.copy_(f(d["w"], (d["n"], d["k"]))); l.bias.copy_(f(d["b"], (d["n"],)))
@@ -116,6 +146,9 @@ print(f"ch_train: kept held-out loss {best:.4f} (start {pl0 + vl0:.4f})", flush=
 
 def b64(t): return base64.b64encode(t.detach().numpy().astype("<f4").tobytes()).decode()
 layer = lambda l: {"n": l.weight.shape[0], "k": l.weight.shape[1], "w": b64(l.weight), "b": b64(l.bias)}
-json.dump({"name": a.name, "h": hs, "games": len(games), "trunk": [layer(l) for l in net.trunk], "policy": layer(net.policy),
+if a.arch == "conv":
+    json.dump({"kind": "conv", "name": a.name, "ch": a.ch, "blocks": a.blocks, "games": len(games),
+               "params": {k: b64(t) for k, t in net.state_dict().items()}}, open(a.out, "w"))
+else: json.dump({"name": a.name, "h": hs, "games": len(games), "trunk": [layer(l) for l in net.trunk], "policy": layer(net.policy),
            "value": [layer(net.v1), layer(net.v2)]}, open(a.out, "w"))
 print(f"ch_train: written {a.out} ({os.path.getsize(a.out) / 1e6:.1f} MB)")
