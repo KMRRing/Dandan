@@ -4,9 +4,9 @@
 // The blueprint is a CFR+ solve stopped early (bp=<passes>), or the policy net (blueprint=<file>; "uniform" for none, the
 // loop's start: Fable 29 Nov 19:00Z, 2v1 with no CFR anywhere). With data=<file>, the engine's strategies at the states it
 // reaches are written as the policy net's next data (ld-policy.mjs's format): one engine run is the gate and the loop's step.
-// usage: node lab/liars/ld-gate.mjs <a> <b> [bp=30 | blueprint=<file>|uniform] [passes=100] [depth=2] [data=<out.jsonl>]
+// usage: node lab/liars/ld-gate.mjs <a> <b> [bp=30 | blueprint=<file>|uniform] [passes=100] [depth=2] [lean=4] [data=<out.jsonl>]
 import fs from "node:fs";
-import { hands, tree, continualStrategy, modicum, BIASES } from "./ld-engine.mjs";
+import { hands, tree, continualStrategy, modicum, BIASES, setLean } from "./ld-engine.mjs";
 import { bestResponse, solver } from "./ld-small.mjs";
 import { bidIndex, inputOf } from "./ld-value.mjs";
 import { policyNet, actionList } from "./ld-policy.mjs";
@@ -14,6 +14,7 @@ import { policyNet, actionList } from "./ld-policy.mjs";
 const [a, b] = process.argv.slice(2, 4).map(Number), H = [hands(a), hands(b)];
 const opt = (k, d) => { const x = process.argv.find(y => y.startsWith(`${k}=`)); return x ? x.slice(k.length + 1) : d; };
 const passes = Number(opt("passes", 100)), depth = Number(opt("depth", 2)), file = opt("blueprint", ""), out = opt("data", "");
+setLean(Number(opt("lean", 4)));
 const bids = bidIndex([tree(a, b, 0), tree(a, b, 1)]), acts = actionList(bids);
 const half = (T, sig) => (bestResponse(T, H, 0, sig) + bestResponse(T, H, 1, sig)) / 2;
 if (out) fs.writeFileSync(out, JSON.stringify({ bids, actions: acts, hands: H.map(h => h.map(x => x.key)) }) + "\n");
@@ -42,4 +43,4 @@ for (const starter of [0, 1]) {                       // one starter at a time: 
     rows++;
   }
 }
-console.log(`ld-gate ${a}v${b}: blueprint exploitability ${eBlue.toFixed(4)}; engine (continual re-solving, depth ${depth}, Modicum k=${Object.keys(BIASES).length}, ${passes} passes) ${eEngine.toFixed(4)} stakes a round (${((Date.now() - t0) / 60000).toFixed(0)} min)${out ? `; ${rows} policy states written to ${out}` : ""}`);
+console.log(`ld-gate ${a}v${b}: blueprint exploitability ${eBlue.toFixed(4)}; engine (continual re-solving, depth ${depth}, Modicum k=${Object.keys(BIASES).length} lean ×${opt("lean", 4)}, ${passes} passes) ${eEngine.toFixed(4)} stakes a round (${((Date.now() - t0) / 60000).toFixed(0)} min)${out ? `; ${rows} policy states written to ${out}` : ""}`);

@@ -127,11 +127,15 @@ export function continualStrategy(T, H, iters, { depth = Infinity, frontier = nu
  *  and the blueprint leaning towards calling (开 and 劈), towards raising the count, and towards plain (斋) bids.
  *  Each continuation's payoff for every pair of hands below a node is computed once (payoffMatrix), so a pass costs a
  *  product of a matrix and a range per leaf and choice. Returns solveSubgame's `frontier` for a search by seat `me`. */
+let LEAN = 4;
+/** How strongly the biased continuations lean (×4 by default); ld-gate's lean= sets it, for testing whether a sharper
+ *  blueprint needs more spread at the cut (29 Nov: 2v1's loop grew more exploitable as its blueprint improved). */
+export const setLean = k => { LEAN = k; };
 export const BIASES = {
   blueprint: () => 1,
-  call: a => (a === "kai" || a === "pi" ? 4 : 1),
-  raise: (a, prev) => { const b = parseBid(a); return b && (!prev || b.n > prev.n) ? 4 : 1; },
-  plain: a => (parseBid(a)?.z ? 4 : 1),
+  call: a => (a === "kai" || a === "pi" ? LEAN : 1),
+  raise: (a, prev) => { const b = parseBid(a); return b && (!prev || b.n > prev.n) ? LEAN : 1; },
+  plain: a => (parseBid(a)?.z ? LEAN : 1),
 };
 const parseBid = a => { const m = /^(\d+)([zw])(\d)$/.exec(a); return m && { n: +m[1], z: m[2] === "z", f: +m[3] }; };
 const lastOf = n => parseBid(n.hist.trim().split(" ").filter(Boolean).pop() || "");
