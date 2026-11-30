@@ -44,4 +44,4 @@ for (const starter of [0, 1]) {                       // one starter at a time: 
     rows++;
   }
 }
-console.log(`ld-gate ${a}v${b}: blueprint exploitability ${eBlue.toFixed(4)}; engine (continual re-solving, depth ${depth}, Modicum k=${Object.keys(BIASES).length} lean ×${opt("lean", 4)}, ${passes} passes${Number(opt("top", 0)) ? `, top ${opt("top")} bids below the first ply` : ""}) ${eEngine.toFixed(4)} stakes a round (${((Date.now() - t0) / 60000).toFixed(0)} min)${out ? `; ${rows} policy states written to ${out}` : ""}`);
+console.log(`ld-gate ${a}v${b}: blueprint exploitability ${eBlue.toFixed(4)}; engine (continual re-solving, depth ${depth}, Modicum k=${Object.keys(BIASES).length} lean ×${opt("lean", 4)}, ${passes} passes${opt("top", "0") !== "0" ? `, ${opt("top") === "cheapest" ? "each face's cheapest bid" : `top ${opt("top")} bids`} below the first ply` : ""}) ${eEngine.toFixed(4)} stakes a round (${((Date.now() - t0) / 60000).toFixed(0)} min)${out ? `; ${rows} policy states written to ${out}` : ""}`);
