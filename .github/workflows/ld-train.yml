@@ -1,0 +1,49 @@
+name: Liar's Dice train
+# A policy net from fleet self-play (lab/liars/ld-selfplay.mjs jobs): fetch the job's games, train ld_policy.py on them (the
+# loop's rule at 5×5 is the latest iteration's data only, Fable 30 Nov 09:10Z), commit lab/liars/nets/<name>.json.
+on:
+  workflow_dispatch:
+    inputs:
+      name: { description: "Commit the net as lab/liars/nets/<name>.json; empty commits nothing", required: false, default: "" }
+      jobs: { description: "Self-play jobs, comma-separated", required: true, default: "ld-i1" }
+      args: { description: "More ld_policy.py arguments", required: false, default: "--epochs 60 --h 256,256" }
+permissions:
+  contents: write
+jobs:
+  train:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Fetch
+        env:
+          LAB_READ_KEY: "${{ secrets.LAB_READ_KEY }}"
+          LAB_BUCKET: dandan-lab-807207481983
+        run: |
+          printf '%s' "$LAB_READ_KEY" > "$RUNNER_TEMP/key.json"
+          LAB_KEY="$RUNNER_TEMP/key.json" node lab/schafkopf/sk-fetch.mjs "$RUNNER_TEMP/games" "${{ inputs.jobs }}" | tee -a "$GITHUB_STEP_SUMMARY"
+          rm -f "$RUNNER_TEMP/key.json"
+          find "$RUNNER_TEMP/games" -name '*.jsonl' -size +0 | head -3; du -sh "$RUNNER_TEMP/games"
+      - name: Train
+        run: |
+          pip install -q numpy torch --index-url https://download.pytorch.org/whl/cpu
+          set -o pipefail
+          files=$(find "$RUNNER_TEMP/games" -name '*.jsonl' -size +100c | sort)
+          python3 lab/liars/ld_policy.py $files ${{ inputs.args }} --out "$RUNNER_TEMP/net.json" | tee "$RUNNER_TEMP/log.txt"
+          { echo '```'; cat "$RUNNER_TEMP/log.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with: { name: ld-net, path: "${{ runner.temp }}/net.json" }
+      - name: Commit the net
+        if: inputs.name != ''
+        run: |
+          mkdir -p lab/liars/nets && cp "$RUNNER_TEMP/net.json" "lab/liars/nets/${{ inputs.name }}.json"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add lab/liars/nets
+          git commit -q -m "Liar's Dice net trained on GitHub: ${{ inputs.name }} (${{ inputs.jobs }})" || exit 0
+          for i in 1 2 3 4 5 6 7 8; do if git pull -q --rebase origin main && git push -q origin HEAD:main; then exit 0; fi; git rebase --abort 2>/dev/null || true; sleep $((5 + RANDOM % 20)); done
+          exit 1
