@@ -40,10 +40,14 @@ export function tree(a, b, starter) {
       node.acts.push(bidKey(bid));
       node.kids.push(grow(hist + bidKey(bid) + " ", { ...bid, s: who }, 1 - who));
     }
-    if (prev) for (const [call, stake] of [["kai", 1], ["pi", 2]]) {
-      node.acts.push(call);
-      node.kids.push({ leaf: true, bid: prev, challenger: who, stake });
-      count++;
+    if (prev) {
+      node.acts.push("kai");
+      node.kids.push({ leaf: true, bid: prev, challenger: who, stake: 1 });
+      // 劈 (open at double): the bidder then takes it (stake 2) or answers 反劈 (stake 4), Codex boast-rules (Fable 30 Nov 09:10Z)
+      node.acts.push("pi");
+      node.kids.push({ hist: hist + "pi ", who: prev.s, afterPi: true, acts: ["take", "fanpi"],
+        kids: [{ leaf: true, bid: prev, challenger: who, stake: 2 }, { leaf: true, bid: prev, challenger: who, stake: 4 }] });
+      count += 4;
     }
     return node;
   };
@@ -149,17 +153,17 @@ export async function botStrategy(level, samples, a, b) {
     const k = `${T.root.who}|${n.hist}|${n.who}|${h}`;
     if (memo.has(k)) return memo.get(k);
     const H = [hands(a), hands(b)], mine = H[n.who][h].dice;
-    const bids = n.hist.trim() ? n.hist.trim().split(" ").map((x, i) => ({ n: Number(x[0]), z: x[1] === "z", f: Number(x[2]), s: (T.root.who + i) % 2 })) : [];
+    const bids = n.hist.trim().split(" ").filter(x => /^\d+[zw]\d$/.test(x)).map((x, i) => { const [, c, z, f] = /^(\d+)([zw])(\d)$/.exec(x); return { n: Number(c), z: z === "z", f: Number(f), s: (T.root.who + i) % 2 }; });
     const dice = [[], []];
     dice[n.who] = mine;
     dice[1 - n.who] = Array(n.who === 0 ? b : a).fill(2);     // never read: the bot sees only its own cup
-    const state = { seats: 2, opts: OPTS, dice, bids, cups: [0, 0], step: "bid", turn: n.who, round: 1, log: [], cap: a + b };
+    const state = { seats: 2, opts: OPTS, dice, bids, cups: [0, 0], step: n.afterPi ? "pi" : "bid", turn: n.who, round: 1, log: [], cap: a + b, ...(n.afterPi ? { pi: { by: 1 - n.who } } : {}) };
     const p = n.acts.map(() => 0), rng = seeded(mix(77, memo.size));
     for (let s = 0; s < samples; s++) {
       const m = botMove(state, n.who, { level, rng });
-      const key = m.t === "bid" ? bidKey({ n: m.n, f: m.f, z: m.f === 1 || !!m.z }) : m.t === "pi" ? "pi" : "kai";
+      const key = m.t === "bid" ? bidKey({ n: m.n, f: m.f, z: m.f === 1 || !!m.z }) : m.t;
       const ai = n.acts.indexOf(key);
-      p[ai >= 0 ? ai : Math.max(0, n.acts.indexOf("kai"))] += 1 / samples;
+      p[ai >= 0 ? ai : Math.max(0, n.acts.indexOf(n.afterPi ? "take" : "kai"))] += 1 / samples;
     }
     memo.set(k, p);
     return p;

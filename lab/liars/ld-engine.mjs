@@ -143,12 +143,13 @@ let LEAN = 4;
 export const setLean = k => { LEAN = k; };
 export const BIASES = {
   blueprint: () => 1,
-  call: a => (a === "kai" || a === "pi" ? LEAN : 1),
+  call: a => (a === "kai" || a === "pi" || a === "fanpi" ? LEAN : 1),
   raise: (a, prev) => { const b = parseBid(a); return b && (!prev || b.n > prev.n) ? LEAN : 1; },
   plain: a => (parseBid(a)?.z ? LEAN : 1),
 };
 const parseBid = a => { const m = /^(\d+)([zw])(\d)$/.exec(a); return m && { n: +m[1], z: m[2] === "z", f: +m[3] }; };
-const lastOf = n => parseBid(n.hist.trim().split(" ").filter(Boolean).pop() || "");
+const lastOf = n => parseBid(n.hist.trim().split(" ").filter(x => parseBid(x)).pop() || "");
+const CALL = new Set(["kai", "pi", "take", "fanpi"]);
 
 /** Seat 0's payoff for each pair of hands below `n` when seat `s` plays `blueprint` and the other seat its `bias` of it,
  *  flat (hand of seat 0 × hands of seat 1 + hand of seat 1), float32: 2v1 has 195k decision nodes a starter, and nested
@@ -178,7 +179,9 @@ export function payoffMatrix(n, H, blueprint, s, bias, memo, markov = false) {
   memo.set(key, M);
   return M;
 }
-const publicKey = n => `${n.hist.trim().split(" ").filter(Boolean).pop() || ""}|${n.who}`;
+/** A public state: the last bid, whether 劈 was called on it (the bidder then answers), who moves. The round's future
+ *  depends on nothing else, so continuation matrices under a Markov blueprint are shared by it. */
+export const publicKey = n => { const t = n.hist.trim().split(" ").filter(Boolean), pi = t[t.length - 1] === "pi"; return `${pi ? t[t.length - 2] : t[t.length - 1] || ""}${pi ? "/pi" : ""}|${n.who}`; };
 
 /** The exact values of the continuations (payoffMatrix): for continuation `c` at `n`, searcher `me`, ranges `r`, each seat's
  *  counterfactual value per hand. A value net can stand in (ld-value.mjs continuationNet). */
@@ -227,7 +230,9 @@ export function lazyTree(a, b, starter) {
     let kids = null;
     Object.defineProperty(node, "kids", { get: () => (kids ||= [
       ...bids.map(bid => make(hist + bidKey(bid) + " ", { ...bid, s: who }, 1 - who)),
-      ...(prev ? [["kai", 1], ["pi", 2]].map(([, stake]) => ({ leaf: true, bid: prev, challenger: who, stake })) : []),
+      ...(prev ? [{ leaf: true, bid: prev, challenger: who, stake: 1 },
+        { hist: hist + "pi ", who: prev.s, afterPi: true, acts: ["take", "fanpi"],
+          kids: [{ leaf: true, bid: prev, challenger: who, stake: 2 }, { leaf: true, bid: prev, challenger: who, stake: 4 }] }] : []),
     ]) });
     return node;
   };
@@ -242,8 +247,8 @@ export function topActions(H, blueprint, top) {
     let m = cache.get(n);
     if (!m) {
       const mean = n.acts.map((_, a) => H[n.who].reduce((s, _h, h) => s + blueprint(n, h)[a], 0));
-      const order = n.acts.map((a, i) => i).filter(i => n.acts[i] !== "kai" && n.acts[i] !== "pi").sort((x, y) => mean[y] - mean[x]).slice(0, top);
-      m = n.acts.map((a, i) => a === "kai" || a === "pi" || order.includes(i));
+      const order = n.acts.map((a, i) => i).filter(i => !CALL.has(n.acts[i])).sort((x, y) => mean[y] - mean[x]).slice(0, top);
+      m = n.acts.map((a, i) => CALL.has(a) || order.includes(i));
       cache.set(n, m);
     }
     return m;

@@ -4,7 +4,7 @@
 // payoffs), and per pass one sweep over each state's matrices that serves all of its cut nodes at once (each matrix
 // element read once a pass, not once per cut node). Below the first ply the opponent's actions can be cut to the
 // blueprint's top bids (topActions: 5×5's play budget, top 4).
-import { payoffMatrix, leafU, BIASES, topActions } from "./ld-engine.mjs";
+import { payoffMatrix, leafU, BIASES, topActions, publicKey } from "./ld-engine.mjs";
 
 const CH = Object.keys(BIASES);
 
@@ -29,7 +29,7 @@ export function buildSubgame(root, H, blueprint, memo, { top = 0 } = {}) {
     return lIdx.get(key);
   };
   const cut = n => {
-    const key = markov ? `${n.hist.trim().split(" ").pop()}|${n.who}` : n;
+    const key = markov ? publicKey(n) : n;
     if (!sIdx.has(key)) { sIdx.set(key, states.length); const make = () => CH.map(c => orient(payoffMatrix(n, H, blueprint, me, BIASES[c], memo[c], markov))); states.push(markov ? once(`S${key}`, make) : make()); }
     return sIdx.get(key);
   };

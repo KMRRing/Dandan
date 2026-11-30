@@ -18,19 +18,20 @@ import { seeded } from "../../seats.js";
 /** The bids a round of these cups can see, in a fixed order: the net's one-hot of the last bid. */
 export function bidIndex(trees) {
   const keys = new Set();
-  const walk = n => { if (n.leaf) return; for (const a of n.acts) if (a !== "kai" && a !== "pi") keys.add(a); n.kids.forEach(walk); };
+  const walk = n => { if (n.leaf) return; for (const a of n.acts) if (/^\d+[zw]\d$/.test(a)) keys.add(a); n.kids.forEach(walk); };
   trees.forEach(T => walk(T.root));
   return [...keys].sort();
 }
-const lastBid = n => n.hist.trim().split(" ").filter(Boolean).pop() || "";
+const lastBid = n => n.hist.trim().split(" ").filter(x => /^\d+[zw]\d$/.test(x)).pop() || "";
 
-/** The net's input: the last bid (one-hot, none at the start), who moves, and each seat's range as chances (range × the
- *  hand's own chance, normalised). */
+/** The net's input: the last bid (one-hot, none at the start), who moves, whether 劈 was called on the bid (the bidder
+ *  answers), and each seat's range as chances (range × the hand's own chance, normalised). */
 export function inputOf(n, ranges, H, bids) {
-  const x = new Array(bids.length + 1 + H[0].length + H[1].length).fill(0), b = bids.indexOf(lastBid(n));
+  const x = new Array(bids.length + 2 + H[0].length + H[1].length).fill(0), b = bids.indexOf(lastBid(n));
   if (b >= 0) x[b] = 1;
   x[bids.length] = n.who;
-  let at = bids.length + 1;
+  x[bids.length + 1] = n.afterPi ? 1 : 0;
+  let at = bids.length + 2;
   for (const s of [0, 1]) {
     const w = H[s].map((h, i) => h.p * ranges[s][i]), t = w.reduce((a, y) => a + y, 0) || 1;
     w.forEach(y => { x[at++] = y / t; });

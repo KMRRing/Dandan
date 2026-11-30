@@ -6,7 +6,7 @@
 // usage: node lab/liars/ld-dump.mjs <a> <b> <blueprint net|uniform> <out.json> [count=6] [passes=30] [check=1]
 //        (at 5×5 the tree is grown lazily and only the opening is dumped; the JS answer there would take hours, so no check)
 import fs from "node:fs";
-import { hands, tree, lazyTree, solveSubgame, continualStrategy, modicum, payoffMatrix, leafU, BIASES } from "./ld-engine.mjs";
+import { hands, tree, lazyTree, solveSubgame, continualStrategy, modicum, payoffMatrix, leafU, BIASES, publicKey } from "./ld-engine.mjs";
 import { policyNet } from "./ld-policy.mjs";
 
 const [a, b, net, out] = process.argv.slice(2), opt = (k, d) => Number((process.argv.find(x => x.startsWith(`${k}=`)) || `=${d}`).split("=")[1]);
@@ -35,7 +35,7 @@ const dumps = picks.map(([root, ranges, protect]) => {
     return { leaf: lIdx.get(key) };
   };
   const cut = n => {
-    const key = `${n.hist.trim().split(" ").pop()}|${n.who}`;
+    const key = publicKey(n);
     if (!sIdx.has(key)) { sIdx.set(key, states.length); states.push(Object.keys(BIASES).map(c => put(payoffMatrix(n, H, blue, me, BIASES[c], memo[me][c], true)))); }
     return { cut: sIdx.get(key) };
   };

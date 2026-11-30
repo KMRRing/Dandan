@@ -11,8 +11,8 @@ import { hands, tree, continualStrategy, modicum } from "./ld-engine.mjs";
 import { bidIndex, inputOf, continuationNet } from "./ld-value.mjs";
 import { seeded } from "../../seats.js";
 
-/** The fixed action list: the bids in bidIndex()'s order, then 开 and 劈. */
-export const actionList = bids => [...bids, "kai", "pi"];
+/** The fixed action list: the bids in bidIndex()'s order, then 开 and 劈, and the bidder's answers to 劈 (take, 反劈). */
+export const actionList = bids => [...bids, "kai", "pi", "take", "fanpi"];
 
 /** A blueprint from a net file ({ actions, layers }): (node, hand) → the node's action probabilities. */
 export function policyNet(j, H, bids) {
