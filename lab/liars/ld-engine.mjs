@@ -8,7 +8,7 @@
 // In Codex's rules the round's future depends only on the last bid and who is to move, so a public state is a node of the
 // round's tree (ld-small.mjs tree()), and the subgame is that node's subtree cut at the depth.
 import { hands, tree, OPTS } from "./ld-small.mjs";
-import { tableCount } from "./codex/boast-rules.js";
+import { bidsAfter, tableCount } from "./codex/boast-rules.js";
 
 /** The dice showing a bid's face on the table, Codex's count. */
 export const count = (cups, bid) => tableCount(cups, bid, OPTS);
@@ -216,6 +216,24 @@ export function modicum(H, blueprint, me, memos, values = exactContinuations(H, 
     return out;
   };
 }
+
+/** The round's tree grown only where it is visited (Codex's sizes: 2×5 has 1.4e19 public nodes, so tree() can't build it).
+ *  Same nodes as ld-small's tree(): acts, kids (a getter), hist, who, and leaves with bid, challenger, stake. */
+export function lazyTree(a, b, starter) {
+  const cap = a + b, seats = 2;
+  const make = (hist, prev, who) => {
+    const node = { hist, who }, bids = bidsAfter(prev, seats, OPTS, cap);
+    node.acts = [...bids.map(bidKey), ...(prev ? ["kai", "pi"] : [])];
+    let kids = null;
+    Object.defineProperty(node, "kids", { get: () => (kids ||= [
+      ...bids.map(bid => make(hist + bidKey(bid) + " ", { ...bid, s: who }, 1 - who)),
+      ...(prev ? [["kai", 1], ["pi", 2]].map(([, stake]) => ({ leaf: true, bid: prev, challenger: who, stake })) : []),
+    ]) });
+    return node;
+  };
+  return { root: make("", null, starter), cap };
+}
+const bidKey = b => `${b.n}${b.z ? "z" : "w"}${b.f}`;
 
 /** Action abstraction from a blueprint: at a node, its `top` most likely bids (mean over the mover's hands) and both calls. */
 export function topActions(H, blueprint, top) {
