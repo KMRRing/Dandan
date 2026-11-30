@@ -30,7 +30,7 @@ jobs:
           if [ "$(stat -c %s "$f")" -gt 50000000 ]; then gzip -9 -f "$f"; fi
           ls -l lab/liars/solved
       - uses: actions/upload-artifact@v4
-        with: { name: "ld-solved-${{ inputs.a }}v${{ inputs.b }}", path: lab/liars/solved/${{ inputs.a }}v${{ inputs.b }}.json* }
+        with: { name: "ld-solved-${{ inputs.a }}v${{ inputs.b }}", path: "lab/liars/solved/${{ inputs.a }}v${{ inputs.b }}.json*" }
       - name: Commit
         run: |
           git config user.name "github-actions[bot]"
