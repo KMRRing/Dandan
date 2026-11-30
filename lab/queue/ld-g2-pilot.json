@@ -1,0 +1,8 @@
+{
+  "id": "ld-g2-pilot",
+  "script": "ld-match.mjs",
+  "args": "{shard} {shards} {out} 2 20261231 a=5 b=5 level=hard blueprint=uniform passes=30 top=0",
+  "shards": 25,
+  "timeoutMin": 120,
+  "purpose": "Liar's Dice gate 2 pilot (Fable 30 Nov 13:15Z): 50 paired rounds of the uniform-blueprint engine (5x5, full width, depth 2, 30 passes) against Codex's boast-bot Hard on Codex's rules, the same deal played twice with cups swapped. Measures the spread of a pair's result, to size gate 2 (2 SE at 0.1 stakes a round); not the result. Read with ld-match-sum.mjs. About 7 min a round."
+}

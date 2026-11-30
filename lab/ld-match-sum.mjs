@@ -1,0 +1,19 @@
+// Liar's Dice gate 2's read (lab/liars/ld-match.mjs jobs): the engine's mean stakes a round against the bot with its SE over
+// pairs, the spread of a pair's mean, and the pairs that spread needs for 2 SE at an effect of 0.1 stakes a round (Fable 30
+// Nov 09:10Z). Read-only. usage: node lab/ld-match-sum.mjs <job>[,<job>...] [--dir <local folder>]
+import fs from "node:fs";
+const args = process.argv.slice(2), at = args.indexOf("--dir"), dir = at >= 0 ? args.splice(at, 2)[1] : null;
+async function linesOf(id) {
+  const out = [], read = t => { for (const l of t.split("\n")) if (l.startsWith("{")) out.push(JSON.parse(l)); };
+  if (dir) { for (const f of fs.readdirSync(dir).filter(f => f.endsWith(".jsonl"))) read(fs.readFileSync(`${dir}/${f}`, "utf8")); return out; }
+  const { labStore } = await import("./lib.mjs"), store = await labStore();
+  for (const n of (await store.list(`results/${id}/`)).filter(n => /part-\d+\.jsonl$/.test(n))) { try { read((await store.get(n)) || ""); } catch { /* being written */ } }
+  return out;
+}
+for (const id of args[0].split(",")) {
+  const ps = await linesOf(id), xs = ps.map(p => p.mean), n = xs.length, m = xs.reduce((a, b) => a + b, 0) / Math.max(1, n);
+  const sd = Math.sqrt(xs.reduce((a, x) => a + (x - m) ** 2, 0) / Math.max(1, n - 1)), se = sd / Math.sqrt(Math.max(1, n));
+  const stakes = {}; for (const p of ps) for (const r of p.rounds) stakes[Math.abs(r.score)] = (stakes[Math.abs(r.score)] || 0) + 1;
+  const secs = ps.flatMap(p => p.rounds.map(r => r.s)), mean = secs.reduce((a, b) => a + b, 0) / Math.max(1, secs.length);
+  console.log(`${id}: ${n} pairs, engine ${m >= 0 ? "+" : ""}${m.toFixed(3)} ± ${se.toFixed(3)} stakes a round (${(m / Math.max(se, 1e-9)).toFixed(1)} SE); a pair's spread ${sd.toFixed(3)}, so 2 SE at 0.1 needs ${Math.ceil((2 * sd / 0.1) ** 2)} pairs; rounds by stake ${JSON.stringify(stakes)}; ${mean.toFixed(0)} s a round`);
+}
