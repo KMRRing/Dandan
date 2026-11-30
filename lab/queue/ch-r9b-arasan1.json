@@ -1,0 +1,8 @@
+{
+  "id": "ch-r9b-arasan1",
+  "script": "ch-match.mjs",
+  "args": "{shard} {shards} {out} 10 20261202 a=lab/chess/nets/g9.json b=arasan:1 sims=400 open=6 cap=600",
+  "shards": 32,
+  "timeoutMin": 120,
+  "purpose": "Chess, the ladder's bridge (Fable 30 Nov 17:20Z): g9 against Arasan 1 again on g1's openings, now at the new measurement terms, 400 simulations and a 600-ply cap for Arasan matches (the fifty-move rule still applies). g9 at 160 simulations and 300 plies: 0.653 (about 810)."
+}
