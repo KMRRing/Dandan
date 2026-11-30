@@ -12,6 +12,7 @@ on:
       first: { description: "Number of the first net written", required: true, default: "1" }
       passes: { description: "Passes a re-solve", required: true, default: "100" }
       depth: { description: "The cut, in plies", required: true, default: "2" }
+      history: { description: "Pooling (Fable 30 Nov 01:05Z): the earlier iterations' blueprints, comma-separated, whose engine data is rebuilt first; each net then trains on every iteration's data so far. Empty: no pooling", required: false, default: "" }
 permissions:
   contents: write
 jobs:
@@ -30,10 +31,21 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           mkdir -p lab/liars/nets
-          size="${{ inputs.a }}v${{ inputs.b }}"; blue="${{ inputs.start }}"; i=${{ inputs.first }}
+          size="${{ inputs.a }}v${{ inputs.b }}"; blue="${{ inputs.start }}"; i=${{ inputs.first }}; pool=""
+          gate() { node --max-old-space-size=6500 lab/liars/ld-gate.mjs ${{ inputs.a }} ${{ inputs.b }} blueprint=$1 passes=${{ inputs.passes }} depth=${{ inputs.depth }} data=$2 | tee -a "$GITHUB_STEP_SUMMARY"; }
+          if [ -n "${{ inputs.history }}" ]; then
+            n=0; for h in $(echo "${{ inputs.history }}" | tr ',' ' '); do n=$((n + 1)); echo "rebuilding iteration data from $h" | tee -a "$GITHUB_STEP_SUMMARY"; gate $h $RUNNER_TEMP/p-h$n.jsonl; pool="$pool $RUNNER_TEMP/p-h$n.jsonl"; done
+            # the first new net is the earlier iterations' average: trained on their data alone, no new engine run
+            python3 lab/liars/ld_policy.py $pool --out lab/liars/nets/$size-p$i.json | tail -2 | tee -a "$GITHUB_STEP_SUMMARY"
+            git add lab/liars/nets && git commit -q -m "Liar's Dice loop: $size policy net p$i, pooled over ${{ inputs.history }}" || true
+            for t in 1 2 3 4 5; do if git pull -q --rebase origin main && git push -q origin HEAD:main; then break; fi; sleep 10; done
+            blue=lab/liars/nets/$size-p$i.json; i=$((i + 1))
+          fi
           for k in $(seq 1 ${{ inputs.iterations }}); do
-            node --max-old-space-size=6500 lab/liars/ld-gate.mjs ${{ inputs.a }} ${{ inputs.b }} blueprint=$blue passes=${{ inputs.passes }} depth=${{ inputs.depth }} data=$RUNNER_TEMP/p.jsonl | tee -a "$GITHUB_STEP_SUMMARY"
-            python3 lab/liars/ld_policy.py $RUNNER_TEMP/p.jsonl --out lab/liars/nets/$size-p$i.json | tail -2 | tee -a "$GITHUB_STEP_SUMMARY"
+            gate $blue $RUNNER_TEMP/p-$k.jsonl
+            if [ -n "${{ inputs.history }}" ]; then pool="$pool $RUNNER_TEMP/p-$k.jsonl"; else pool=$RUNNER_TEMP/p-$k.jsonl; fi
+            if [ $k -eq ${{ inputs.iterations }} ] && [ -n "${{ inputs.history }}" ]; then break; fi   # pooled: the last run is the read
+            python3 lab/liars/ld_policy.py $pool --out lab/liars/nets/$size-p$i.json | tail -2 | tee -a "$GITHUB_STEP_SUMMARY"
             git add lab/liars/nets && git commit -q -m "Liar's Dice loop: $size policy net p$i (from $blue)" || true
             for t in 1 2 3 4 5; do if git pull -q --rebase origin main && git push -q origin HEAD:main; then break; fi; sleep 10; done
             blue=lab/liars/nets/$size-p$i.json; i=$((i + 1))

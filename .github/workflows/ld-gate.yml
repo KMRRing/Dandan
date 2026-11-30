@@ -6,9 +6,7 @@ on:
     inputs:
       a: { description: "Dice of seat 0", required: true, default: "2" }
       b: { description: "Dice of seat 1", required: true, default: "1" }
-      blueprint: { description: "The blueprint's CFR+ passes", required: true, default: "30" }
-      passes: { description: "Passes a re-solve", required: true, default: "100" }
-      depth: { description: "The cut, in plies", required: true, default: "2" }
+      args: { description: "ld-gate.mjs options: bp=<passes> | blueprint=<net>|uniform, passes=, depth=, top=, lean=", required: true, default: "bp=30 passes=100 depth=2" }
 permissions:
   contents: read
 jobs:
@@ -20,4 +18,4 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - name: Gate
-        run: node --max-old-space-size=6500 lab/liars/ld-gate.mjs "${{ inputs.a }}" "${{ inputs.b }}" "${{ inputs.blueprint }}" "${{ inputs.passes }}" "${{ inputs.depth }}" | tee -a "$GITHUB_STEP_SUMMARY"
+        run: node --max-old-space-size=6500 lab/liars/ld-gate.mjs "${{ inputs.a }}" "${{ inputs.b }}" ${{ inputs.args }} | tee -a "$GITHUB_STEP_SUMMARY"

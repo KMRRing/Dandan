@@ -43,7 +43,7 @@ function leafCfv(leaf, H, reach) {
  *  move, and the root's counterfactual values under it (for training a value net); `keep` (a Map) gets every node's.
  *  The average, not a random iteration's strategy (ReBeL's choice): drawn afresh at each decision, independent iterations
  *  are out of step with each other and a best response took 1.3 stakes a round off the result (29 Nov, 1v1). */
-export function solveSubgame(root, H, ranges, { iters = 100, depth = Infinity, frontier = null, keep = null, protect = null }) {
+export function solveSubgame(root, H, ranges, { iters = 100, depth = Infinity, frontier = null, keep = null, protect = null, abstract = null }) {
   const R = new Map(), S = new Map();
   const tables = n => {
     if (!R.has(n)) { R.set(n, H[n.who].map(() => new Float64Array(n.acts.length))); S.set(n, H[n.who].map(() => new Float64Array(n.acts.length))); }
@@ -54,9 +54,18 @@ export function solveSubgame(root, H, ranges, { iters = 100, depth = Infinity, f
   const walk = (n, reach, d, t, pick) => {
     if (n.leaf) return leafCfv(n, H, reach);
     if (d >= depth) return frontier(n, reach, t, pick === avg);
-    const me = n.who, other = 1 - me, sig = H[me].map((_, h) => pick(n, h));
+    // below the root, `abstract` may keep only some actions (Fable 30 Nov 01:05Z, action abstraction for 5×5 on CPU); the
+    // others get no probability here, and the next decision re-solves whatever was actually played in full
+    const allowed = d >= 1 && abstract ? abstract(n) : null;
+    const me = n.who, other = 1 - me, sig = H[me].map((_, h) => {
+      const p = pick(n, h);
+      if (!allowed) return p;
+      const q = p.map((x, ai) => (allowed[ai] ? x : 0)), t = q.reduce((a, x) => a + x, 0), k = allowed.filter(Boolean).length;
+      return t > 0 ? q.map(x => x / t) : allowed.map(x => (x ? 1 / k : 0));
+    });
     const vMe = H[me].map(() => 0), vOther = H[other].map(() => 0), kids = [];
     n.kids.forEach((k, ai) => {
+      if (allowed && !allowed[ai]) { kids.push(null); return; }
       const r = [null, null];
       r[me] = reach[me].map((x, h) => x * sig[h][ai]); r[other] = reach[other];
       const v = walk(k, r, d + 1, t, pick);
@@ -67,6 +76,7 @@ export function solveSubgame(root, H, ranges, { iters = 100, depth = Infinity, f
     if (t) {
       const [Rn, Sn] = tables(n);
       for (let h = 0; h < H[me].length; h++) for (let ai = 0; ai < n.acts.length; ai++) {
+        if (!kids[ai]) continue;
         Rn[h][ai] = Math.max(0, Rn[h][ai] + kids[ai][h] - vMe[h]);
         Sn[h][ai] += t * reach[me][h] * sig[h][ai];
       }
@@ -103,12 +113,12 @@ export function solveSubgame(root, H, ranges, { iters = 100, depth = Infinity, f
  *  protects the opponent's values that the previous one (the opponent's own, a move earlier) left at this node. Ranges stay
  *  unnormalised (products of the engine's own chances), so they and the protected values keep one scale. A cut takes
  *  `frontier`, or `frontierFor(seat)` when the cut's values depend on who searches (modicum()). */
-export function continualStrategy(T, H, iters, { depth = Infinity, frontier = null, frontierFor = null, visit = null } = {}) {
+export function continualStrategy(T, H, iters, { depth = Infinity, frontier = null, frontierFor = null, visit = null, abstract = null } = {}) {
   const table = new Map();
   const walk = (n, ranges, protect) => {
     if (n.leaf) return;
     visit?.(n, ranges);
-    const { strategy: sig, next } = solveSubgame(n, H, ranges, { iters, protect, depth, frontier: frontierFor ? frontierFor(n.who) : frontier });
+    const { strategy: sig, next } = solveSubgame(n, H, ranges, { iters, protect, depth, abstract, frontier: frontierFor ? frontierFor(n.who) : frontier });
     table.set(n, sig);
     n.kids.forEach((k, a) => {
       const r = [ranges[0], ranges[1]];
@@ -204,6 +214,21 @@ export function modicum(H, blueprint, me, memos, values = exactContinuations(H, 
     }
     const out = [null, null]; out[me] = vMe; out[opp] = outOpp;
     return out;
+  };
+}
+
+/** Action abstraction from a blueprint: at a node, its `top` most likely bids (mean over the mover's hands) and both calls. */
+export function topActions(H, blueprint, top) {
+  const cache = new Map();
+  return n => {
+    let m = cache.get(n);
+    if (!m) {
+      const mean = n.acts.map((_, a) => H[n.who].reduce((s, _h, h) => s + blueprint(n, h)[a], 0));
+      const order = n.acts.map((a, i) => i).filter(i => n.acts[i] !== "kai" && n.acts[i] !== "pi").sort((x, y) => mean[y] - mean[x]).slice(0, top);
+      m = n.acts.map((a, i) => a === "kai" || a === "pi" || order.includes(i));
+      cache.set(n, m);
+    }
+    return m;
   };
 }
 
