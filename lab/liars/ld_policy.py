@@ -6,7 +6,7 @@ average strategy, as fictitious play and CFR's average do (Fable 30 Nov 01:05Z, 
 is one self-play job, fetched as many shard files named <job>-<shard>; --jobs names them so shards group by job (without it
 each file is its own iteration). Shards with a header and no rows are skipped.
 usage: python3 lab/liars/ld_policy.py <data.jsonl> [...] --out <net.json> [--jobs ld-i1,ld-i2] [--h 128,128] [--epochs 300] [--lr 2e-3]"""
-import argparse, json, os, random
+import argparse, base64, json, os, random
 import torch, torch.nn as nn, torch.nn.functional as F
 
 ap = argparse.ArgumentParser(); ap.add_argument("data", nargs="+"); ap.add_argument("--out", required=True); ap.add_argument("--jobs", default="")
@@ -52,5 +52,6 @@ for e in range(a.epochs):
     if (e + 1) % (a.epochs // 6) == 0:
         with torch.no_grad(): print(f"ld_policy: epoch {e + 1}: reach-weighted KL {loss_of(torch.arange(len(rows))):.5f}", flush=True)
 layers = [m for m in net if isinstance(m, nn.Linear)]
-json.dump({"actions": head["actions"], "bids": head["bids"], "layers": [{"n": l.out_features, "k": l.in_features, "w": l.weight.detach().flatten().tolist(), "b": l.bias.detach().tolist()} for l in layers]}, open(a.out, "w"))
+packed = lambda t: base64.b64encode(t.detach().flatten().to(torch.float32).numpy().astype("<f4").tobytes()).decode()   # ld-policy.mjs's floats()
+json.dump({"actions": head["actions"], "bids": head["bids"], "layers": [{"n": l.out_features, "k": l.in_features, "w": packed(l.weight), "b": packed(l.bias)} for l in layers]}, open(a.out, "w"))
 print(f"ld_policy: written {a.out}")

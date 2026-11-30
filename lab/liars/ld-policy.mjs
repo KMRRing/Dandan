@@ -14,9 +14,15 @@ import { seeded } from "../../seats.js";
 /** The fixed action list: the bids in bidIndex()'s order, then 开 and 劈, and the bidder's answers to 劈 (take, 反劈). */
 export const actionList = bids => [...bids, "kai", "pi", "take", "fanpi"];
 
+// Weights come as number arrays or as base64 little-endian float32 (ld_policy.py packs them: 5v5's net is 144 MB as text).
+const floats = v => {
+  if (typeof v !== "string") return Float64Array.from(v);
+  return Float64Array.from(new Float32Array(Uint8Array.from(Buffer.from(v, "base64")).buffer));   // copied: pooled Buffers can sit unaligned
+};
+
 /** A blueprint from a net file ({ actions, layers }): (node, hand) → the node's action probabilities. */
 export function policyNet(j, H, bids) {
-  const layers = j.layers.map(l => ({ ...l, w: Float64Array.from(l.w), b: Float64Array.from(l.b) })), acts = actionList(bids);
+  const layers = j.layers.map(l => ({ ...l, w: floats(l.w), b: floats(l.b) })), acts = actionList(bids);
   const forward = x => layers.reduce((h, l, li) => {
     const y = new Float64Array(l.n);
     for (let o = 0; o < l.n; o++) { let s = l.b[o]; for (let i = 0; i < l.k; i++) s += l.w[o * l.k + i] * h[i]; y[o] = li < layers.length - 1 && s < 0 ? 0 : s; }
