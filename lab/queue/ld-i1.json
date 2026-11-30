@@ -1,0 +1,8 @@
+{
+  "id": "ld-i1",
+  "script": "ld-selfplay.mjs",
+  "args": "{shard} {shards} {out} 24 20261230 a=5 b=5 blueprint=uniform passes=30 top=0",
+  "shards": 64,
+  "timeoutMin": 240,
+  "purpose": "Liar's Dice 5x5, the loop's iteration 1 (Fable 30 Nov 11:15Z): 1,536 rounds of the engine against itself, uniform blueprint, full width, depth 2, 30 passes, the gadget; each decision's strategy for all 252 hands written as the policy net's data. About 400 s a round on one core (2z1 opening 148 s), 1.5 GB a shard, about 170 core-hours. Trains the first 5x5 blueprint (ld_policy.py, latest data only)."
+}

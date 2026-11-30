@@ -16,6 +16,27 @@ export const count = (cups, bid) => tableCount(cups, bid, OPTS);
 const uniform = n => n.acts.map(() => 1 / n.acts.length);
 
 /** Seat 0's payoff at a true leaf for each pair of hands (cached on the leaf). */
+/** The same, flat float32 (hand of seat 0 × hands of seat 1 + hand of seat 1), shared by every leaf with the same bid,
+ *  caller and stake: at 5×5 a leaf's table is 252×252, and a round expands about a thousand leaves over some 400 distinct
+ *  ones (30 Nov: per-leaf nested arrays took a shard to 2.7 GB, over the fleet's 1.8–2 GB a slot). */
+const leafTables = new WeakMap();
+export function leafMatrix(leaf, H) {
+  let byH = leafTables.get(H);
+  if (!byH) leafTables.set(H, (byH = new Map()));
+  const b = leaf.bid, key = `${b.n}${b.z ? "z" : "w"}${b.f}|${b.s}|${leaf.challenger}|${leaf.stake}`;
+  let M = byH.get(key);
+  if (!M) {
+    const n1 = H[1].length;
+    M = new Float32Array(H[0].length * n1);
+    H[0].forEach((h0, i) => H[1].forEach((h1, j) => {
+      const held = count([h0.dice, h1.dice], b) >= b.n, loser = held ? leaf.challenger : b.s;
+      M[i * n1 + j] = loser === 0 ? -leaf.stake : leaf.stake;
+    }));
+    byH.set(key, M);
+  }
+  return M;
+}
+
 export function leafU(leaf, H) {
   if (!leaf.U) leaf.U = H[0].map(h0 => H[1].map(h1 => {
     const held = count([h0.dice, h1.dice], leaf.bid) >= leaf.bid.n, loser = held ? leaf.challenger : leaf.bid.s;
@@ -156,7 +177,7 @@ const CALL = new Set(["kai", "pi", "take", "fanpi"]);
  *  arrays of doubles took 4 GB for one. */
 export function payoffMatrix(n, H, blueprint, s, bias, memo, markov = false) {
   const nJ = H[1].length;
-  if (n.leaf) return (n.F ||= Float32Array.from(leafU(n, H).flat()));
+  if (n.leaf) return leafMatrix(n, H);
   // a blueprint that sees only the public state (the policy net) plays the same below every history reaching it, and the
   // round's future depends only on the last bid and who moves: one matrix per public state, not per history (29 Nov: 2v1's
   // 195k decision nodes a starter share 2 x its bids' states)

@@ -4,7 +4,7 @@
 // payoffs), and per pass one sweep over each state's matrices that serves all of its cut nodes at once (each matrix
 // element read once a pass, not once per cut node). Below the first ply the opponent's actions can be cut to the
 // blueprint's top bids (topActions: 5×5's play budget, top 4).
-import { payoffMatrix, leafU, BIASES, topActions, publicKey } from "./ld-engine.mjs";
+import { payoffMatrix, leafMatrix, BIASES, topActions, publicKey } from "./ld-engine.mjs";
 
 const CH = Object.keys(BIASES);
 
@@ -13,6 +13,7 @@ const CH = Object.keys(BIASES);
 export function buildSubgame(root, H, blueprint, memo, { top = 0 } = {}) {
   const me = root.who, nm = H[me].length, no = H[1 - me].length, sign = me === 0 ? 1 : -1;
   const orient = M => {                                // seat 0's payoff [h0][h1] → the searcher's [mine][theirs]
+    if (me === 0) return M;                            // already so: shared, not copied
     const out = new Float32Array(nm * no), n1 = H[1].length;
     for (let i = 0; i < nm; i++) for (let j = 0; j < no; j++) out[i * no + j] = sign * (me === 0 ? M[i * n1 + j] : M[j * n1 + i]);
     return out;
@@ -25,7 +26,7 @@ export function buildSubgame(root, H, blueprint, memo, { top = 0 } = {}) {
   const leaves = [], lIdx = new Map(), states = [], sIdx = new Map(), abstract = top ? topActions(H, blueprint, top) : null;
   const leaf = n => {
     const key = `${n.bid.n}${n.bid.z ? "z" : "w"}${n.bid.f}|${n.bid.s}|${n.challenger}|${n.stake}`;
-    if (!lIdx.has(key)) { lIdx.set(key, leaves.length); leaves.push(once(`L${key}`, () => orient(Float32Array.from(leafU(n, H).flat())))); }
+    if (!lIdx.has(key)) { lIdx.set(key, leaves.length); leaves.push(once(`L${key}`, () => orient(leafMatrix(n, H)))); }
     return lIdx.get(key);
   };
   const cut = n => {

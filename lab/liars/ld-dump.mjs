@@ -6,7 +6,7 @@
 // usage: node lab/liars/ld-dump.mjs <a> <b> <blueprint net|uniform> <out.json> [count=6] [passes=30] [check=1]
 //        (at 5×5 the tree is grown lazily and only the opening is dumped; the JS answer there would take hours, so no check)
 import fs from "node:fs";
-import { hands, tree, lazyTree, solveSubgame, continualStrategy, modicum, payoffMatrix, leafU, BIASES, publicKey } from "./ld-engine.mjs";
+import { hands, tree, lazyTree, solveSubgame, continualStrategy, modicum, payoffMatrix, leafMatrix, BIASES, publicKey } from "./ld-engine.mjs";
 import { policyNet } from "./ld-policy.mjs";
 
 const [a, b, net, out] = process.argv.slice(2), opt = (k, d) => Number((process.argv.find(x => x.startsWith(`${k}=`)) || `=${d}`).split("=")[1]);
@@ -31,7 +31,7 @@ const dumps = picks.map(([root, ranges, protect]) => {
   const me = root.who, leaves = [], states = [], lIdx = new Map(), sIdx = new Map();
   const leaf = n => {
     const key = `${n.bid.n}${n.bid.z ? "z" : "w"}${n.bid.f}|${n.bid.s}|${n.challenger}|${n.stake}`;
-    if (!lIdx.has(key)) { lIdx.set(key, leaves.length); leaves.push(put(leafU(n, H).flat())); }
+    if (!lIdx.has(key)) { lIdx.set(key, leaves.length); leaves.push(put(leafMatrix(n, H))); }
     return { leaf: lIdx.get(key) };
   };
   const cut = n => {
