@@ -20,7 +20,12 @@ x = torch.tensor([r["x"] for r in rows], dtype=torch.float32)
 mask = torch.zeros(len(rows), K, dtype=torch.bool); target = torch.zeros(len(rows), nh, K); w = torch.zeros(len(rows), nh)
 for i, r in enumerate(rows):
     mask[i, r["legal"]] = True
-    for h, (wh, ph) in enumerate(zip(r["w"], r["p"])): w[i, h] = wh; target[i, h, r["legal"]] = torch.tensor(ph)
+    if isinstance(r["w"], dict):                    # self-play's sparse rows (ld-selfplay.mjs): hands the mover can hold, {action: prob}
+        for h, wh in r["w"].items():
+            w[i, int(h)] = wh
+            for k, q in r["p"][h].items(): target[i, int(h), r["legal"][int(k)]] = q
+    else:
+        for h, (wh, ph) in enumerate(zip(r["w"], r["p"])): w[i, h] = wh; target[i, h, r["legal"]] = torch.tensor(ph)
 dims = [x.shape[1]] + [int(h) for h in a.h.split(",")] + [nh * K]
 mods = []
 for i in range(len(dims) - 1):
