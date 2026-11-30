@@ -4,9 +4,9 @@
 // The blueprint is a CFR+ solve stopped early (bp=<passes>), or the policy net (blueprint=<file>; "uniform" for none, the
 // loop's start: Fable 29 Nov 19:00Z, 2v1 with no CFR anywhere). With data=<file>, the engine's strategies at the states it
 // reaches are written as the policy net's next data (ld-policy.mjs's format): one engine run is the gate and the loop's step.
-// usage: node lab/liars/ld-gate.mjs <a> <b> [bp=30 | blueprint=<file>|uniform] [passes=100] [depth=2] [lean=4] [top=<bids kept below the first ply; 0 all>] [data=<out.jsonl>]
+// usage: node lab/liars/ld-gate.mjs <a> <b> [bp=30 | blueprint=<file>|uniform] [passes=100] [depth=2] [lean=4] [top=<bids kept below the first ply: a number from the blueprint, cheapest (each face's cheapest bid), 0 all>] [data=<out.jsonl>]
 import fs from "node:fs";
-import { hands, tree, continualStrategy, modicum, BIASES, setLean, topActions } from "./ld-engine.mjs";
+import { hands, tree, continualStrategy, modicum, BIASES, setLean, topActions, cheapestActions } from "./ld-engine.mjs";
 import { bestResponse, solver } from "./ld-small.mjs";
 import { bidIndex, inputOf } from "./ld-value.mjs";
 import { policyNet, actionList } from "./ld-policy.mjs";
@@ -28,7 +28,7 @@ for (const starter of [0, 1]) {                       // one starter at a time: 
   else { const s = solver(T, H), bp = Number(opt("bp", 30)); for (let t = 1; t <= bp; t++) s.step(t); blue = (n, h) => s.avg(n, h); name = `${bp} CFR+ passes`; }
   const memo = [0, 1].map(() => Object.fromEntries(Object.keys(BIASES).map(k => [k, new Map()])));
   const seen = [];
-  const top = Number(opt("top", 0)), abstract = top ? topActions(H, blue, top) : null;
+  const top = opt("top", "0"), abstract = top === "cheapest" ? cheapestActions() : Number(top) ? topActions(H, blue, Number(top)) : null;
   const sig = continualStrategy(T, H, passes, { depth, abstract, frontierFor: me => modicum(H, blue, me, memo[me]), visit: (n, r) => {
     if (out) seen.push([n, r]);
     if ((seen.length || 0) % 20000 === 0 && seen.length) console.log(`  starter ${starter}: ${seen.length} re-solves (${((Date.now() - t0) / 60000).toFixed(1)} min)`);

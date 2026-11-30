@@ -240,6 +240,17 @@ export function lazyTree(a, b, starter) {
 }
 const bidKey = b => `${b.n}${b.z ? "z" : "w"}${b.f}`;
 
+/** Action abstraction that needs no blueprint: below the first ply, each face's cheapest legal bid, plain and wild apart
+ *  (at most 12), and the calls. Top-k from a blueprint is only as safe as the blueprint's ranking (30 Nov, 1v1 with 反劈:
+ *  top 4 over a one-iteration policy net 0.28 against 0.029 at full width), and iteration 1 starts from uniform. */
+export function cheapestActions() {
+  return n => n.acts.map((a, i) => {
+    if (CALL.has(a)) return true;
+    const b = parseBid(a);
+    return !n.acts.some(x => { const c = parseBid(x); return c && c.f === b.f && c.z === b.z && c.n < b.n; });
+  });
+}
+
 /** Action abstraction from a blueprint: at a node, its `top` most likely bids (mean over the mover's hands) and both calls. */
 export function topActions(H, blueprint, top) {
   const cache = new Map();
