@@ -117,7 +117,7 @@ export function continualStrategy(T, H, iters, { depth = Infinity, frontier = nu
   const table = new Map();
   const walk = (n, ranges, protect) => {
     if (n.leaf) return;
-    visit?.(n, ranges);
+    visit?.(n, ranges, protect);
     const { strategy: sig, next } = solveSubgame(n, H, ranges, { iters, protect, depth, abstract, frontier: frontierFor ? frontierFor(n.who) : frontier });
     table.set(n, sig);
     n.kids.forEach((k, a) => {
