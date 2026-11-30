@@ -11,7 +11,7 @@ import argparse, json, time
 import numpy as np, torch
 
 ap = argparse.ArgumentParser(); ap.add_argument("dump"); ap.add_argument("--form", default="both")
-ap.add_argument("--device", default="cpu"); ap.add_argument("--passes", type=int, default=0); ap.add_argument("--dtype", default="")
+ap.add_argument("--device", default="cpu"); ap.add_argument("--passes", type=int, default=0); ap.add_argument("--dtype", default=""); ap.add_argument("--save", default="", help="write each re-solve's strategy and next values (JSON), to check other ports against")
 a = ap.parse_args(); dev = torch.device(a.device); D = {"float32": torch.float32, "float64": torch.float64}.get(a.dtype, torch.float64 if a.device == "cpu" else torch.float32)
 J = json.load(open(a.dump)); n0, n1 = J["n"]; C = J["choices"]
 P = [torch.tensor(x, dtype=D, device=dev) for x in J["p"]]
@@ -162,7 +162,7 @@ def run(passes, walk, G, protect, ro0, rm_, Sr):
 
 forms = {"reference": reference, "batched": batched}
 chosen = list(forms) if a.form == "both" else [a.form]
-worst = {f: [0.0, 0.0] for f in chosen}
+worst = {f: [0.0, 0.0] for f in chosen}; saved = []
 for d in J["dumps"]:
     passes = a.passes or J["passes"]
     for f in chosen:
@@ -176,5 +176,7 @@ for d in J["dumps"]:
             ds, dn = (s - es).abs().max().item(), (nxt - en).abs().max().item()
             worst[f] = [max(worst[f][0], ds), max(worst[f][1], dn)]; line += f"; differs from JS: strategy {ds:.2e}, next values {dn:.2e}"
         print(line, flush=True)
+        if a.save and f == chosen[-1]: saved.append({"strategy": s.tolist(), "next": nxt.tolist()})
 for f in chosen:
     if any(d["expect"] for d in J["dumps"]): print(f"ld_resolve_torch {f}: largest difference from JS, strategy {worst[f][0]:.2e}, next values {worst[f][1]:.2e}")
+if a.save: json.dump(saved, open(a.save, "w"))
