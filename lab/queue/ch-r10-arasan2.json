@@ -1,0 +1,8 @@
+{
+  "id": "ch-r10-arasan2",
+  "script": "ch-match.mjs",
+  "args": "{shard} {shards} {out} 10 20261202 a=lab/chess/nets/g10.json b=arasan:2 sims=400 open=6 cap=600",
+  "shards": 32,
+  "timeoutMin": 120,
+  "purpose": "Chess, the ladder's next rung (Fable: level 2 once a successor scores over 0.7 against level 1): g10 against Arasan level 2 (~1100) on g1's openings at the measurement terms, 400 simulations, 600-ply cap. g10 scored 0.840 against level 1 (about 988), too far up for level 1 alone to place it."
+}
