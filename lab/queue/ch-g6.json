@@ -1,0 +1,8 @@
+{
+  "id": "ch-g6",
+  "script": "ch-selfplay.mjs",
+  "args": "{shard} {shards} {out} 600 20261217 net=lab/chess/nets/g6.json sims=400 cap=300 keep=16 noise=0.4",
+  "shards": 64,
+  "timeoutMin": 180,
+  "purpose": "Chess, generation 6's self-play by g6: 38,400 games at 400 simulations, noise 0.4, root values recorded. Used only if g6 passes both gates."
+}
