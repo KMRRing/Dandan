@@ -1,0 +1,8 @@
+{
+  "id": "ch-m11-gate",
+  "script": "ch-match.mjs",
+  "args": "{shard} {shards} {out} 25 20261222 a=lab/chess/nets/g9.json b=lab/chess/nets/g8.json sims=160 open=6 cap=300",
+  "shards": 64,
+  "timeoutMin": 60,
+  "purpose": "Chess, g9's gate part 1: g9 (trained on ch-g8 from g8, q-blend 0.5) against g8, 1,600 pairs at 160 simulations."
+}

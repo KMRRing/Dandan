@@ -1,0 +1,8 @@
+{
+  "id": "ch-r9-arasan1",
+  "script": "ch-match.mjs",
+  "args": "{shard} {shards} {out} 10 20261202 a=lab/chess/nets/g9.json b=arasan:1 sims=160 open=6 cap=300",
+  "shards": 32,
+  "timeoutMin": 60,
+  "purpose": "Chess, g9's gate part 2: against Arasan 1 on g1's openings (g8 0.644, about 803)."
+}
