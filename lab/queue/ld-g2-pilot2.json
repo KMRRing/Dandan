@@ -1,0 +1,8 @@
+{
+  "id": "ld-g2-pilot2",
+  "script": "ld-match.mjs",
+  "args": "{shard} {shards} {out} 2 20261232 a=5 b=5 level=hard blueprint=lab/liars/nets/5v5-p1.json passes=30 top=0",
+  "shards": 25,
+  "timeoutMin": 120,
+  "purpose": "Liar's Dice gate 2, second pilot (Fable 30 Nov): 50 paired rounds of the engine over the 5v5-p1 blueprint (5x5, full width, depth 2, 30 passes) against Codex's boast-bot Hard on Codex's rules, cups swapped between the pair's rounds. The full ~350-pair gate only once a pilot is within 1 SE of even or ahead. Read with ld-match-sum.mjs."
+}

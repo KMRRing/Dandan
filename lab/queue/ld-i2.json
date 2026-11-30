@@ -1,0 +1,8 @@
+{
+  "id": "ld-i2",
+  "script": "ld-selfplay.mjs",
+  "args": "{shard} {shards} {out} 24 20261233 a=5 b=5 blueprint=lab/liars/nets/5v5-p1.json passes=30 top=8",
+  "shards": 64,
+  "timeoutMin": 240,
+  "purpose": "Liar's Dice 5x5, the loop's iteration 2 (Fable 30 Nov): 1,536 rounds of the engine against itself over the 5v5-p1 blueprint, the blueprint's top 8 bids below the first ply (2v1 over 2v1-p11: top 8 0.120 against full width 0.110, both well inside gate 1's 0.310), depth 2, 30 passes. Trains 5v5-p2 on ld-i2 only."
+}
