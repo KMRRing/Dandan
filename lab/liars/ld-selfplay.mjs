@@ -28,7 +28,7 @@ fs.writeFileSync(out, JSON.stringify({ bids, actions: acts, hands: H.map(h => h.
 const rng = seeded(mix(Number(seed0), Number(shard)));
 for (let r = 0; r < Number(rounds); r++) {
   const t0 = Date.now(), lines = [];
-  const { steps, stake } = player.round(rng, r % 2, (n, ranges, strategy) => {
+  const { steps, leaf } = player.round(rng, r % 2, (n, ranges, strategy) => {
     const me = n.who, tot = ranges[me].reduce((s, x, i) => s + x * H[me][i].p, 0), p = {}, w = {};
     ranges[me].forEach((x, h) => {
       const c = x * H[me][h].p / tot;
@@ -41,5 +41,5 @@ for (let r = 0; r < Number(rounds); r++) {
     lines.push(JSON.stringify({ x: inputOf(n, H.map(hs => hs.map(() => 1)), H, bids).map(v => +v.toFixed(5)), who: me, legal: n.acts.map(x => acts.indexOf(x)), w, p }));
   });
   fs.appendFileSync(out, lines.join("\n") + "\n");
-  console.log(`round ${r + 1}: ${steps.length} decisions, stake ${stake}, ${((Date.now() - t0) / 1000).toFixed(0)} s`);
+  console.log(`round ${r + 1}: ${steps.length} decisions, stake ${leaf.stake}, ${((Date.now() - t0) / 1000).toFixed(0)} s`);
 }

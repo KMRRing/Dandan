@@ -12,8 +12,10 @@ import { OPTS } from "./ld-small.mjs";
 import { policyNet } from "./ld-policy.mjs";
 import { buildSubgame, resolve } from "./ld-resolve.mjs";
 
-/** A self-play player for cups of a and b dice: round(rng, starter, onDecision) plays one round, calling onDecision(node,
- *  ranges, strategy) at each decision (the data the policy net learns from), and returns its moves and timings. */
+/** A self-play player for cups of a and b dice: round(rng, starter, onDecision, { cups, choose }) plays one round, calling
+ *  onDecision(node, ranges, strategy) at each decision (the data the policy net learns from), and returns its moves and
+ *  timings. `cups` deals given dice; `choose(node, strategy, hand, cups)` may pick a seat's move instead of the engine (an
+ *  outside opponent: the engine still re-solves that seat's turn, for both seats' ranges and the protected values). */
 export function makePlayer({ a, b, blueprint = "uniform", passes = 30, top = 0 }) {
   const H = [hands(a), hands(b)];
   const blue = blueprint === "uniform" ? Object.assign(n => n.acts.map(() => 1 / n.acts.length), { markov: true }) : (j => policyNet(j, H, j.bids))(JSON.parse(fs.readFileSync(blueprint, "utf8")));
@@ -22,20 +24,25 @@ export function makePlayer({ a, b, blueprint = "uniform", passes = 30, top = 0 }
   const pick = (rng, p) => { let x = rng(), i = 0; for (; i < p.length - 1 && (x -= p[i]) > 0; i++); return i; };
   return {
     H,
-    round(rng, starter, onDecision) {
-      const T = lazyTree(a, b, starter), cups = [roll(rng, OPTS).slice(0, a), roll(rng, OPTS).slice(0, b)], hand = cups.map((d, s) => index[s].get(keyOf(d)));
+    round(rng, starter, onDecision, { cups = [roll(rng, OPTS).slice(0, a), roll(rng, OPTS).slice(0, b)], choose = null } = {}) {
+      const T = lazyTree(a, b, starter), hand = cups.map((d, s) => index[s].get(keyOf(d)));
       let n = T.root, ranges = H.map(hs => hs.map(() => 1)), protect = null;
       const steps = [];
       while (!n.leaf) {
         const t = Date.now(), { strategy, next } = resolve(buildSubgame(n, H, blue, memo[n.who], { top }), H, ranges, protect, passes);
         onDecision?.(n, ranges, strategy);
-        const act = pick(rng, strategy[hand[n.who]]);
-        steps.push({ act: n.acts[act], width: n.acts.length, ms: Date.now() - t });
-        ranges = ranges.map((rs, s) => (s === n.who ? rs.map((x, h) => x * strategy[h][act]) : rs));
+        const theirs = choose?.(n, strategy, hand[n.who], cups), act = theirs ?? pick(rng, strategy[hand[n.who]]);
+        steps.push({ act: n.acts[act], width: n.acts.length, ms: Date.now() - t, ...(theirs !== undefined && theirs !== null ? { outside: true } : {}) });
+        ranges = ranges.map((rs, s) => {
+          if (s !== n.who) return rs;
+          const r = rs.map((x, h) => x * strategy[h][act]);
+          // a move the engine gave no weight with any hand (an outside player's): it can't place them, so back to the prior
+          return r.some(x => x > 0) ? r : rs.map(() => 1);
+        });
         protect = next[act];
         n = n.kids[act];
       }
-      return { steps, stake: n.stake, cups };
+      return { steps, leaf: n, cups };
     },
   };
 }

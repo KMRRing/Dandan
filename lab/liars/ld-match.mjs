@@ -1,0 +1,50 @@
+// Liar's Dice's gate 2 (Fable 28 Nov 2026 23:05Z, 30 Nov 09:10Z): the engine against Codex's boast-bot at a level, on
+// Codex's rules (boast-rules DEFAULTS: 劈 on, 包 and 散 off, the lab's OPTS), in paired rounds: one deal of dice played twice
+// from the same opening seat, the engine and the bot swapping cups, so the deal's luck cancels. Scored in stakes a round
+// from the engine's side (the loser of a round loses its stake in lives). Each line a pair: both rounds and their mean.
+// Codex's bot assumes five dice a cup (it bids up to 10 at two seats), so the match is for Codex's size, 5×5.
+// usage: node lab/liars/ld-match.mjs <shard> <shards> <out> <pairs> <first seed> [a=5] [b=5] [level=hard] [blueprint=uniform] [passes=30] [top=0]
+import fs from "node:fs";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+
+if (!process.execArgv.some(x => x.startsWith("--max-old-space-size"))) {      // 5×5 needs more heap than Node's default
+  const r = spawnSync(process.execPath, ["--max-old-space-size=6000", fileURLToPath(import.meta.url), ...process.argv.slice(2)], { stdio: "inherit" });
+  process.exit(r.status ?? 1);
+}
+const { makePlayer } = await import("./ld-round.mjs");
+const { botMove } = await import("./codex/boast-bot.js");
+const { roll, tableCount } = await import("./codex/boast-rules.js");
+const { OPTS } = await import("./ld-small.mjs");
+const { seeded, mix } = await import("../../seats.js");
+
+const [shard, , out, pairs, seed0] = process.argv.slice(2), opt = (k, d) => { const x = process.argv.find(y => y.startsWith(`${k}=`)); return x ? x.slice(k.length + 1) : d; };
+const a = Number(opt("a", 5)), b = Number(opt("b", 5)), level = opt("level", "hard");
+const player = makePlayer({ a, b, blueprint: opt("blueprint", "uniform"), passes: Number(opt("passes", 30)), top: Number(opt("top", 0)) });
+const bidKey = x => `${x.n}${x.z ? "z" : "w"}${x.f}`, BID = /^(\d+)([zw])(\d)$/;
+
+/** Codex's bot's move at a node of the lab's tree: its state rebuilt from the node's history, its move as the node's action. */
+function botAt(n, cups, botSeat, starter, rng) {
+  const bids = n.hist.trim().split(" ").filter(x => BID.test(x)).map((x, i) => { const [, c, z, f] = BID.exec(x); return { n: Number(c), z: z === "z", f: Number(f), s: (starter + i) % 2 }; });
+  const state = { seats: 2, opts: OPTS, dice: cups, bids, cups: [0, 0], step: n.afterPi ? "pi" : "bid", turn: n.who, round: 1, log: [], cap: a + b, ...(n.afterPi ? { pi: { by: 1 - n.who } } : {}) };
+  const m = botMove(state, botSeat, { level, rng });
+  const key = m.t === "bid" ? bidKey({ n: m.n, f: m.f, z: m.f === 1 || !!m.z }) : m.t, i = n.acts.indexOf(key);
+  if (i < 0) throw new Error(`the bot's ${key} isn't legal at '${n.hist}' (${n.acts.join(" ")})`);
+  return i;
+}
+const engineScore = (leaf, cups, engineSeat) => {
+  const held = tableCount(cups, leaf.bid, OPTS) >= leaf.bid.n, loser = held ? leaf.challenger : leaf.bid.s;
+  return loser === engineSeat ? -leaf.stake : leaf.stake;
+};
+
+fs.writeFileSync(out, "");
+const rng = seeded(mix(Number(seed0), Number(shard)));
+for (let p = 0; p < Number(pairs); p++) {
+  const deal = [roll(rng, OPTS).slice(0, a), roll(rng, OPTS).slice(0, b)], starter = p % 2, rounds = [];
+  for (const engineSeat of [0, 1]) {
+    const t0 = Date.now(), botRng = seeded(mix(Number(seed0) + 1, Number(shard) * 1000 + p));   // the bot's dice-free randomness, the same in both rounds
+    const { steps, leaf } = player.round(rng, starter, null, { cups: deal, choose: (n, _s, _h, cups) => (n.who === engineSeat ? null : botAt(n, cups, n.who, starter, botRng)) });
+    rounds.push({ engineSeat, score: engineScore(leaf, deal, engineSeat), moves: steps.map(s => (s.outside ? `bot:${s.act}` : s.act)).join(" "), s: Math.round((Date.now() - t0) / 1000) });
+  }
+  fs.appendFileSync(out, JSON.stringify({ pair: `${shard}.${p}`, deal: deal.map(d => d.join("")), starter, rounds, mean: (rounds[0].score + rounds[1].score) / 2 }) + "\n");
+}
