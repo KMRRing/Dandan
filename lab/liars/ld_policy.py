@@ -1,20 +1,27 @@
 """Liar's Dice's policy net (lab/liars/ld-policy.mjs has the data and the forward): public state in, a distribution over the
 round's actions per hand of the seat to move out (illegal actions masked), trained by cross-entropy on the engine's own
 strategies, each hand weighted by its reach.
-Several data files (one per iteration of the loop) are pooled, each weighted equally whatever its size: the net then learns
-the iterations' average strategy, as fictitious play and CFR's average do (Fable 30 Nov 01:05Z, against the 2v1 loop's drift).
-usage: python3 lab/liars/ld_policy.py <data.jsonl> [<data.jsonl> ...] --out <net.json> [--h 128,128] [--epochs 300] [--lr 2e-3]"""
-import argparse, json, random
+Several iterations of the loop are pooled, each weighted equally whatever its size: the net then learns the iterations'
+average strategy, as fictitious play and CFR's average do (Fable 30 Nov 01:05Z, against the 2v1 loop's drift). An iteration
+is one self-play job, fetched as many shard files named <job>-<shard>; --jobs names them so shards group by job (without it
+each file is its own iteration). Shards with a header and no rows are skipped.
+usage: python3 lab/liars/ld_policy.py <data.jsonl> [...] --out <net.json> [--jobs ld-i1,ld-i2] [--h 128,128] [--epochs 300] [--lr 2e-3]"""
+import argparse, json, os, random
 import torch, torch.nn as nn, torch.nn.functional as F
 
-ap = argparse.ArgumentParser(); ap.add_argument("data", nargs="+"); ap.add_argument("--out", required=True)
+ap = argparse.ArgumentParser(); ap.add_argument("data", nargs="+"); ap.add_argument("--out", required=True); ap.add_argument("--jobs", default="")
 ap.add_argument("--h", default="128,128"); ap.add_argument("--epochs", type=int, default=300); ap.add_argument("--lr", type=float, default=2e-3)
 a = ap.parse_args(); random.seed(1); torch.manual_seed(1)
-rows, share = [], []
+jobs = sorted(filter(None, a.jobs.split(",")), key=len, reverse=True)
+def job_of(f):
+    b = os.path.basename(f)
+    return next((j for j in jobs if b.startswith(j + "-")), f)
+rows, group = [], []
 for f in a.data:
     lines = open(f).read().split("\n"); head = json.loads(lines[0]); rs = [json.loads(l) for l in lines[1:] if l]
-    rows += rs; share += [1.0 / len(rs)] * len(rs)
-share = torch.tensor(share) * len(rows) / len(a.data)            # each file's rows together weigh the same
+    rows += rs; group += [job_of(f)] * len(rs)
+size = {g: group.count(g) for g in set(group)}
+share = torch.tensor([len(rows) / (len(size) * size[g]) for g in group])   # each iteration's rows together weigh the same
 K, nh = len(head["actions"]), max(len(h) for h in head["hands"])
 x = torch.tensor([r["x"] for r in rows], dtype=torch.float32)
 mask = torch.zeros(len(rows), K, dtype=torch.bool); target = torch.zeros(len(rows), nh, K); w = torch.zeros(len(rows), nh)
@@ -36,7 +43,7 @@ def loss_of(b):
     lp = F.log_softmax(net(x[b]).view(-1, nh, K).masked_fill(~mask[b].unsqueeze(1), -1e9), 2)
     ent = -(target[b] * torch.log(target[b].clamp_min(1e-12))).sum(2)
     return (((-(target[b] * lp).sum(2) - ent) * w[b]).sum(1) * share[b]).mean()   # reach-weighted KL to the engine's strategy
-print(f"ld_policy: {len(rows)} public states from {len(a.data)} file(s), {K} actions, {nh} hands")
+print(f"ld_policy: {len(rows)} public states from {len(a.data)} file(s) in {len(size)} iteration(s), {K} actions, {nh} hands")
 for e in range(a.epochs):
     idx = torch.randperm(len(rows))
     for s in range(0, len(idx), 128):
