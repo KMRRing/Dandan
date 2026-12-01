@@ -1,0 +1,8 @@
+{
+  "id": "ch-m19-gate",
+  "script": "ch-match.mjs",
+  "args": "{shard} {shards} {out} 25 20261272 a=lab/chess/nets/g17.json b=lab/chess/nets/g16.json sims=960 open=6 cap=300",
+  "shards": 64,
+  "timeoutMin": 300,
+  "purpose": "Chess, g17's gate part 1: g17 (trained on ch-g16, g16's games at 960 simulations) against g16, 1,600 pairs, both at 960 simulations (Fable 1 Dec 13:40Z)."
+}
