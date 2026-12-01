@@ -1,0 +1,8 @@
+{
+  "id": "ch-r12-arasan1",
+  "script": "ch-match.mjs",
+  "args": "{shard} {shards} {out} 10 20261202 a=lab/chess/nets/g12.json b=arasan:1 sims=400 open=6 cap=600",
+  "shards": 32,
+  "timeoutMin": 120,
+  "purpose": "Chess, Diagnosis (Fable 1 Dec 05:30Z): g12 against Arasan 1 on g1's openings at the new terms (400 simulations, 600-ply cap), to see whether the rise against level 1 continues while level 2 is flat (g10 0.840, g12 ?)."
+}

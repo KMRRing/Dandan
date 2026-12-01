@@ -1,0 +1,8 @@
+{
+  "id": "ld-g2-p2c",
+  "script": "ld-match.mjs",
+  "args": "{shard} {shards} {out} 2 20261244 a=5 b=5 level=hard blueprint=lab/liars/nets/5v5-p2.json passes=30 top=8",
+  "shards": 52,
+  "timeoutMin": 120,
+  "purpose": "Liar's Dice gate 2 in full for 5v5-p2 (Fable 1 Dec 01:25Z: the first net whose pilot is better than -1 SE; pilot 3 read +0.010 +- 0.138), tranche c of four: 104 paired rounds of the engine (top 8, depth 2, 30 passes) against Codex's boast-bot Hard. Four tranches give 416 pairs, sized from the pilots' pooled spread 1.017 for 2 SE at 0.1 stakes a round. Read together with ld-match-sum.mjs ld-g2-p2c,ld-g2-p2b,ld-g2-p2c,ld-g2-p2d."
+}
