@@ -1,0 +1,11 @@
+{
+ "from": "KMRRing/offcrate",
+ "commit": "a42cfea238beaf57beecbb768d3910b6ca312ebd",
+ "copied": "2026-12-01",
+ "files": {
+  "holdem-bot.js": "21596eca00c4b0b1ea8a432f8638cb75425ef3cd",
+  "holdem-eval.js": "5b455b9b50aeb78557d751e3a3218730d16d83c1",
+  "holdem-rules.js": "2db0afc726ac967531e2f9ea3bdc5d7495dcf76d"
+ },
+ "changed": "holdem-rules.js imports shuffle from ../../../seats.js (the lab's copy, identical) instead of ./seats.js"
+}
