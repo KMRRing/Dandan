@@ -1,0 +1,8 @@
+{
+  "id": "ch-ab13-arasan2",
+  "script": "ch-match.mjs",
+  "args": "{shard} {shards} {out} 10 20261202 a=lab/chess/nets/g13L.json b=arasan:2 sims=400 open=6 cap=600",
+  "shards": 32,
+  "timeoutMin": 120,
+  "purpose": "Chess, net size A/B (Fable 1 Dec 05:30Z), the outside read: g13L (512x256) against Arasan level 2 on g1's openings at 400 simulations and a 600-ply cap, against g13's 0.636 (ch-r13-arasan2), the best so far."
+}

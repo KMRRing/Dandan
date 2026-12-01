@@ -1,0 +1,8 @@
+{
+  "id": "ch-ab13-time",
+  "script": "ch-match.mjs",
+  "args": "{shard} {shards} {out} 12 20261246 a=lab/chess/nets/g13L.json b=lab/chess/nets/g13.json sims=400 bsims=960 open=6 cap=300",
+  "shards": 64,
+  "timeoutMin": 180,
+  "purpose": "Chess, net size A/B (Fable 1 Dec 05:30Z) at equal time a move: g13L (512x256, from scratch on ch-g10..g12, 6 epochs) at 400 simulations against g13 (256x128, as trained) at 960, as g13L's forward is about 2.4x slower (110 vs 45 ms a move at 400, measured on one core). 768 pairs. Held-out on the same data and split, g13L vs g13s (256x128 from scratch): policy CE 2.398 vs 2.460, agreement 0.469 vs 0.440, value MSE 0.6234 vs 0.6243."
+}
