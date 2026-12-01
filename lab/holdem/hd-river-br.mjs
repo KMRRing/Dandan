@@ -1,7 +1,8 @@
 // What a raise grid costs on a river (Fable 1 Dec 17:40Z, 19:45Z): a best response that may also raise to sizes off the
 // grid, each answered as the engine will answer it, by re-solving the rest of the river at its true size. The re-solve
 // takes the bettor's range as it reached the node (it infers nothing from the size: the conservative reading, Fable).
-// Off-grid sizes go at the best responder's first `deviate` raises on a line, `perGap` log-spaced sizes inside each gap
+// Off-grid sizes go at the best responder's first `deviate` raises on a line (1 by default: 990 re-solves at grid 16,
+// 3,832 at 32; at 2 it is 12,392 and 108,856), `perGap` log-spaced sizes inside each gap
 // between neighbouring grid sizes, where translation error peaks; deeper raises and the re-solved rest stay on the grid.
 // So the any-size number is a lower bound on what any whole-chip size could take, and the gap to the on-grid number is
 // the grid's cost.
@@ -24,7 +25,7 @@ export function offGrid(onGrid, perGap) {
  * Exploitability of a solved river with off-grid raises allowed: { br: [chips, chips], exploitability, resolves }.
  * `solved` is solveRiver's result; `spec` its { pot, behind, sizes }; the bar is the re-solves' convergence target (chips).
  */
-export function anySize(solved, spec, { deviate = 2, perGap = 3, bar = 0.5 } = {}) {
+export function anySize(solved, spec, { deviate = 1, perGap = 3, bar = 0.5 } = {}) {
   const { tab, solver, ranges } = solved, H = tab.H;
   let resolves = 0;
   // `belief` is the responder's range as the solver sees it (its own strategy's reach), kept for the re-solves
