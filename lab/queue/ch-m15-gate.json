@@ -1,0 +1,8 @@
+{
+  "id": "ch-m15-gate",
+  "script": "ch-match.mjs",
+  "args": "{shard} {shards} {out} 25 20261242 a=lab/chess/nets/g13.json b=lab/chess/nets/g12.json sims=400 open=6 cap=300",
+  "shards": 64,
+  "timeoutMin": 120,
+  "purpose": "Chess, g13's gate part 1: g13 (trained on ch-g12 from g12, q-blend 0.5) against g12, 1,600 pairs at 400 simulations."
+}
