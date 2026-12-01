@@ -1,0 +1,8 @@
+{
+  "id": "ch-sims13",
+  "script": "ch-match.mjs",
+  "args": "{shard} {shards} {out} 13 20261249 a=lab/chess/nets/g13.json b=lab/chess/nets/g13.json sims=960 bsims=400 open=6 cap=300",
+  "shards": 64,
+  "timeoutMin": 180,
+  "purpose": "Chess, simulations read (Fable 1 Dec 09:30Z): g13 at 960 simulations against itself at 400, 832 pairs. If 960 is worth 100+ Elo and lifts the Arasan rating (ch-sims13-arasan2), Fable decides on self-play at 960, about 2.4x a game."
+}

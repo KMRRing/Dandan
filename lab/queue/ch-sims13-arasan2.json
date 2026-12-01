@@ -1,0 +1,8 @@
+{
+  "id": "ch-sims13-arasan2",
+  "script": "ch-match.mjs",
+  "args": "{shard} {shards} {out} 10 20261202 a=lab/chess/nets/g13.json b=arasan:2 sims=960 open=6 cap=600",
+  "shards": 32,
+  "timeoutMin": 240,
+  "purpose": "Chess, simulations read (Fable 1 Dec 09:30Z): g13 at 960 simulations against Arasan level 2 on g1's openings, 600-ply cap, against g13 at 400 (ch-r13-arasan2, 0.636)."
+}
