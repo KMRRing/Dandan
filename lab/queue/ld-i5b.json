@@ -1,0 +1,8 @@
+{
+  "id": "ld-i5b",
+  "script": "ld-selfplay.mjs",
+  "args": "{shard} {shards} {out} 24 20261263 a=5 b=5 blueprint=lab/liars/nets/5v5-p4.json passes=30 top=8",
+  "shards": 16,
+  "timeoutMin": 240,
+  "purpose": "Liar's Dice 5x5, the loop's iteration 5, second of four 16-shard tranches (Fable 30 Nov 23:25Z: tranches keep each day's core-hours even with chess): 384 rounds of the engine against itself over 5v5-p4, top 8, depth 2, 30 passes. 5v5-p3 trains on ld-i5b..d."
+}
