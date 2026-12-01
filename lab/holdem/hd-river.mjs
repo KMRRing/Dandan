@@ -21,16 +21,18 @@ export function grid(minTo, maxTo, points) {
 }
 
 /**
- * The betting tree of one river: acting nodes { p, acts, kids, put, depth } and terminals { kind: "fold"|"show", loser, put }.
- * `sizes(minTo, maxTo)` gives the raise-tos offered at a node; `put` is each player's chips in, the pot's half included.
+ * The betting tree of one river: acting nodes { p, acts, kids, put, depth, state } and terminals { kind: "fold"|"show",
+ * loser, put }. `sizes(minTo, maxTo)` gives the raise-tos offered at a node; `put` is each player's chips in, the pot's
+ * half included. `start` is the betting state to grow from (the river's opening by default): { bets, bet, raise, acted, p }.
  */
-export function riverTree({ pot, behind, sizes }) {
+export const OPENING = { bets: [0, 0], bet: 0, raise: BLINDS.big, acted: [false, false], p: 0 };
+export function riverTree({ pot, behind, sizes, start = OPENING }) {
   const base = pot / 2;
   let count = 0, acting = 0, deepest = 0, widest = 0;
   const node = (bets, bet, raise, acted, p, depth) => {
     count++; acting++; deepest = Math.max(deepest, depth);
     const o = 1 - p, toCall = bet - bets[p];
-    const n = { p, depth, acts: [], kids: [], put: [base + bets[0], base + bets[1]] };
+    const n = { p, depth, acts: [], kids: [], put: [base + bets[0], base + bets[1]], state: { bets, bet, raise, acted, p } };
     if (toCall > 0) { n.acts.push("fold"); n.kids.push({ kind: "fold", loser: p, put: n.put }); count++; }
     const nb = bets.slice(); nb[p] = Math.min(bet, behind);
     if (toCall > 0 || acted[o]) {
@@ -49,7 +51,7 @@ export function riverTree({ pot, behind, sizes }) {
     widest = Math.max(widest, n.acts.length);
     return n;
   };
-  const root = node([0, 0], 0, BLINDS.big, [false, false], 0, 0);
+  const root = node(start.bets, start.bet, start.raise, start.acted, start.p, 0);
   return { root, count, acting, deepest, widest };
 }
 
@@ -93,6 +95,13 @@ export function meet(kind, r, tab, v) {
     for (const b of groups[k]) { above += r[b]; cs[card[b][0]] += r[b]; cs[card[b][1]] += r[b]; }
   }
   return v;
+}
+
+/** The state a raise to `to` leaves from a node's state. */
+export function raised(state, to) {
+  const { bets, bet, raise, p } = state, b = bets.slice(); b[p] = to;
+  const acted = [false, false]; acted[p] = true;
+  return { bets: b, bet: to, raise: Math.max(raise, to - bet), acted, p: 1 - p };
 }
 
 /** A solver over one tree and board: CFR+ passes, the average strategy, best responses. Scratch rows are kept by depth. */
@@ -193,6 +202,17 @@ export function makeSolver(tree, tab) {
       return { br, exploitability: (br[0] + br[1]) / 2 };
     },
     average: n => strategy(n, n.sum, new Float64Array(n.acts.length * H)),
+    /** A terminal's values for `me` against reach `r`, into `out` (for walks outside the solver, e.g. hd-river-br.mjs). */
+    leaf: (t, me, r, out) => terminal(t, me, r, out),
+    /** Best-response values for `me` at the tree's root against the other's reach `r`, into `out`. */
+    bestResponseInto: (me, r, out) => bestResponse(tree.root, me, r, out),
+    weigh,
+    /** Run until exploitability is under `bar` chips (Fable 1 Dec 19:45Z: 0.005 bb), checking every `step`; returns the count. */
+    converge(rs, bar, { step = 50, max = 20000 } = {}) {
+      let t = 0, e;
+      do { this.run(rs, t + 1, t + step); t += step; e = this.exploit(rs); } while (e.exploitability >= bar && t < max);
+      return { iters: t, ...e };
+    },
   };
 }
 
