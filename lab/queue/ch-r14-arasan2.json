@@ -1,0 +1,8 @@
+{
+  "id": "ch-r14-arasan2",
+  "script": "ch-match.mjs",
+  "args": "{shard} {shards} {out} 10 20261202 a=lab/chess/nets/g14.json b=arasan:2 sims=400 open=6 cap=600",
+  "shards": 32,
+  "timeoutMin": 120,
+  "purpose": "Chess, g14's gate part 2: against Arasan level 2 on g1's openings (400 simulations, 600-ply cap), compared with the best so far at the same terms (Fable 1 Dec 05:30Z; g13, ch-r13-arasan2, 0.636)."
+}
