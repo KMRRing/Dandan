@@ -1,0 +1,8 @@
+{
+  "id": "ld-self-p4a",
+  "script": "ld-match.mjs",
+  "args": "{shard} {shards} {out} 2 20261266 a=5 b=5 level=self blueprint=lab/liars/nets/5v5-p4.json passes=30 top=8",
+  "shards": 52,
+  "timeoutMin": 120,
+  "purpose": "Liar's Dice, check 3 of 3 (Fable 1 Dec 21:50Z): the engine over 5v5-p4 (top 8, 30 passes) against itself on tranche a's deals, so its frequencies (call rate and win rate, false bids when challenged) can be set beside the same deals against Hard. Read with ld-freq.mjs ld-g2-p4a,ld-self-p4a."
+}

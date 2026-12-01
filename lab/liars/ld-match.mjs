@@ -3,7 +3,8 @@
 // from the same opening seat, the engine and the bot swapping cups, so the deal's luck cancels. Scored in stakes a round
 // from the engine's side (the loser of a round loses its stake in lives). Each line a pair: both rounds and their mean.
 // Codex's bot assumes five dice a cup (it bids up to 10 at two seats), so the match is for Codex's size, 5×5.
-// usage: node lab/liars/ld-match.mjs <shard> <shards> <out> <pairs> <first seed> [a=5] [b=5] [level=hard] [blueprint=uniform] [passes=30] [top=0]
+// level=self plays the engine against itself on the same deals (Fable 1 Dec 21:50Z: its frequencies against the gate's).
+// usage: node lab/liars/ld-match.mjs <shard> <shards> <out> <pairs> <first seed> [a=5] [b=5] [level=hard|self] [blueprint=uniform] [passes=30] [top=0]
 import fs from "node:fs";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -43,8 +44,8 @@ for (let p = 0; p < Number(pairs); p++) {
   const deal = [roll(rng, OPTS).slice(0, a), roll(rng, OPTS).slice(0, b)], starter = p % 2, rounds = [];
   for (const engineSeat of [0, 1]) {
     const t0 = Date.now(), botRng = seeded(mix(Number(seed0) + 1, Number(shard) * 1000 + p));   // the bot's dice-free randomness, the same in both rounds
-    const { steps, leaf } = player.round(rng, starter, null, { cups: deal, choose: (n, _s, _h, cups) => (n.who === engineSeat ? null : botAt(n, cups, n.who, starter, botRng)) });
-    rounds.push({ engineSeat, score: engineScore(leaf, deal, engineSeat), moves: steps.map(s => (s.outside ? `bot:${s.act}` : s.act)).join(" "), s: Math.round((Date.now() - t0) / 1000) });
+    const { steps, leaf } = player.round(rng, starter, null, { cups: deal, choose: (n, _s, _h, cups) => (n.who === engineSeat || level === "self" ? null : botAt(n, cups, n.who, starter, botRng)) });
+    rounds.push({ engineSeat, score: engineScore(leaf, deal, engineSeat), moves: steps.map(s => (s.outside ? `bot:${s.act}` : s.act)).join(" "), who: steps.map(s => s.who).join(""), s: Math.round((Date.now() - t0) / 1000) });
   }
   fs.appendFileSync(out, JSON.stringify({ pair: `${shard}.${p}`, deal: deal.map(d => d.join("")), starter, rounds, mean: (rounds[0].score + rounds[1].score) / 2 }) + "\n");
 }

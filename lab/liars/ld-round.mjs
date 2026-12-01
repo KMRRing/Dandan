@@ -32,7 +32,7 @@ export function makePlayer({ a, b, blueprint = "uniform", passes = 30, top = 0 }
         const t = Date.now(), { strategy, next } = resolve(buildSubgame(n, H, blue, memo[n.who], { top }), H, ranges, protect, passes);
         onDecision?.(n, ranges, strategy);
         const theirs = choose?.(n, strategy, hand[n.who], cups), act = theirs ?? pick(rng, strategy[hand[n.who]]);
-        steps.push({ act: n.acts[act], width: n.acts.length, ms: Date.now() - t, ...(theirs !== undefined && theirs !== null ? { outside: true } : {}) });
+        steps.push({ act: n.acts[act], who: n.who, width: n.acts.length, ms: Date.now() - t, ...(theirs !== undefined && theirs !== null ? { outside: true } : {}) });
         ranges = ranges.map((rs, s) => {
           if (s !== n.who) return rs;
           const r = rs.map((x, h) => x * strategy[h][act]);
