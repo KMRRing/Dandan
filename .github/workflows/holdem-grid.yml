@@ -1,0 +1,24 @@
+name: Hold'em grid test
+# What a raise grid costs (lab/holdem/hd-grid.mjs): 20 river spots at 10 big blinds on the 12-card deck, each solved
+# exactly on a grid of `points` sizes to under 0.005 bb on-grid, then read against a best response that may raise off
+# the grid (Fable 1 Dec 17:40Z, 19:45Z). One job a spot, on GitHub CPU; each prints a JSON row to the summary.
+on:
+  workflow_dispatch:
+    inputs:
+      points: { description: "Grid points (16, 32, ...)", required: true, default: "16" }
+permissions:
+  contents: read
+jobs:
+  spot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        spot: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Spot
+        run: node --max-old-space-size=6500 lab/holdem/hd-grid.mjs "${{ inputs.points }}" "${{ matrix.spot }}" | tee -a "$GITHUB_STEP_SUMMARY"
