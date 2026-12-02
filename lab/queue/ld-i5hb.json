@@ -1,0 +1,8 @@
+{
+  "id": "ld-i5hb",
+  "script": "ld-selfplay.mjs",
+  "args": "{shard} {shards} {out} 24 20261280 a=5 b=5 blueprint=lab/liars/nets/5v5-p4.json passes=100 top=8",
+  "shards": 16,
+  "timeoutMin": 720,
+  "purpose": "Liar's Dice 5x5, iteration 5 at 100 passes (Fable 2 Dec 18:05Z: no exploiter beat Hard's -0.246 on tranche a, lbr2 tied at -0.245, so the fix goes into self-play: deeper re-solves, which recovered a third of the gap on tranche a), tranche b of four: 384 rounds of the engine against itself over 5v5-p4, top 8, depth 2, 100 passes. Replaces ld-i5a/b (30 passes). 5v5-p5 trains on ld-i5ha..hd; then pilots and a re-gate against Hard, yardstick -0.246."
+}
