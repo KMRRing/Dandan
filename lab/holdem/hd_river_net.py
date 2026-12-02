@@ -12,6 +12,7 @@ import numpy as np, torch, torch.nn as nn
 ap = argparse.ArgumentParser(); ap.add_argument("data", nargs="+"); ap.add_argument("--out", default="")
 ap.add_argument("--h", default="512,512"); ap.add_argument("--epochs", type=int, default=200); ap.add_argument("--lr", type=float, default=1e-3)
 ap.add_argument("--batch", type=int, default=64)
+ap.add_argument("--frac", type=float, default=1.0, help="train on this share of the training spots (the data curve)")
 a = ap.parse_args(); random.seed(1); np.random.seed(1); torch.manual_seed(1)
 
 STACK, BB, N = 10000, 100, 1326
@@ -58,8 +59,10 @@ class Net(nn.Module):
 hx, hy, hr, hm, hp = tensors(rows[:cut])
 dims = [52 + 2 + 2 * N] + [int(h) for h in a.h.split(",")] + [2 * N]
 net = Net(dims); opt = torch.optim.Adam(net.parameters(), lr=a.lr); sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, a.epochs)
-train = rows[cut:]
-print(f"hd_river_net: {len(rows)} spots, {len(train)} to train (x24 suit permutations), {cut} held out; net {dims}", flush=True)
+train = rows[cut:][: max(1, round(len(rows[cut:]) * a.frac))]
+zero = ((hy.abs() * hm).sum() / hm.sum()).item(), ((hy.abs() * hm * hp[:, None] / BB).sum() / hm.sum()).item()
+print(f"hd_river_net: {len(rows)} spots, {len(train)} to train (x24 suit permutations), {cut} held out; net {dims}; "
+      f"predicting zero would be off by {zero[0]:.4f} pot ({zero[1]:.3f} bb) on the held-out spots", flush=True)
 
 def err(x, y, r, m, p):
     """Mean absolute error over live hands: pot-normalised, and in big blinds."""
@@ -81,7 +84,7 @@ for e in range(a.epochs):
         print(f"hd_river_net: epoch {e + 1}: held out {h[0]:.4f} pot ({h[1]:.3f} bb), train {tr[0]:.4f} pot ({tr[1]:.3f} bb)", flush=True)
 
 h = err(hx, hy, hr, hm, hp)
-print(json.dumps({"spots": len(rows), "heldOut": cut, "heldOutPot": round(h[0], 5), "heldOutBB": round(h[1], 4)}))
+print(json.dumps({"spots": len(rows), "trained": len(train), "heldOut": cut, "heldOutPot": round(h[0], 5), "heldOutBB": round(h[1], 4), "zeroPot": round(zero[0], 5), "zeroBB": round(zero[1], 4)}))
 if a.out:
     packed = lambda t: base64.b64encode(t.detach().flatten().numpy().astype("<f4").tobytes()).decode()
     layers = [m for m in net.body if isinstance(m, nn.Linear)]
