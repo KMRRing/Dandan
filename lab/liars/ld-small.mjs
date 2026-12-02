@@ -140,15 +140,17 @@ export function bestResponse(T, H, i, sig) {
 /** Seat `i`'s local best response value (Lisý and Bowling 2017; Fable 2 Dec 02:20Z, gate 3) against `sig` (node, hand →
  *  probabilities, used for both seats' continuation): at each of its decisions seat `i` takes, for each hand, the action
  *  whose value is best if both seats then play `sig` (a one-step deviation, `sig` as the rollout), and plays on the same
- *  way at its later decisions. Every action is considered (full width). Never above the best response. */
-export function localBestResponse(T, H, i, sig) {
+ *  way at its later decisions. Every action is considered (full width). Never above the best response. `roll` (default
+ *  `sig`) is the strategy both seats follow in the look-ahead: the blueprint, say, while `sig` is the engine actually played
+ *  against (Fable 2 Dec 08:00Z: p4 rollouts choose the moves at 5x5, the score is against the real engine). */
+export function localBestResponse(T, H, i, sig, roll = sig) {
   const o = 1 - i, sign = i === 0 ? 1 : -1;
   const leaf = (n, rO) => {
     const U = leafValues(n, H);
     return H[i].map((_, a) => H[o].reduce((s, ho, b) => s + ho.p * rO[b] * sign * (i === 0 ? U[a][b] : U[b][a]), 0));
   };
-  const theirs = (n, rO, f) => {                         // the other seat moves by sig; f values each child
-    const ps = H[o].map((_, h) => (rO[h] > 0 ? sig(n, h) : null)), v = H[i].map(() => 0);
+  const theirs = (n, rO, f, by = sig) => {               // the other seat moves by `by`; f values each child
+    const ps = H[o].map((_, h) => (rO[h] > 0 ? by(n, h) : null)), v = H[i].map(() => 0);
     n.kids.forEach((k, ai) => {
       const r = rO.map((x, h) => (x > 0 ? x * ps[h][ai] : 0));
       if (r.some(x => x > 0)) f(k, r).forEach((x, h) => { v[h] += x; });
@@ -158,9 +160,9 @@ export function localBestResponse(T, H, i, sig) {
   // values when both seats play sig from here: the one-step look-ahead's rollout
   const onSig = (n, rO) => {
     if (n.leaf) return leaf(n, rO);
-    if (n.who !== i) return theirs(n, rO, onSig);
+    if (n.who !== i) return theirs(n, rO, onSig, roll);
     const kids = n.kids.map(k => onSig(k, rO));
-    return H[i].map((_, h) => sig(n, h).reduce((s, p, ai) => s + p * kids[ai][h], 0));
+    return H[i].map((_, h) => roll(n, h).reduce((s, p, ai) => s + p * kids[ai][h], 0));
   };
   const walk = (n, rO) => {
     if (n.leaf) return leaf(n, rO);

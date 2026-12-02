@@ -17,7 +17,7 @@ const passes = Number(opt("passes", 100)), depth = Number(opt("depth", 2)), file
 setLean(Number(opt("lean", 4)));
 const bids = bidIndex([tree(a, b, 0), tree(a, b, 1)]), acts = actionList(bids);
 const half = (T, sig) => (bestResponse(T, H, 0, sig) + bestResponse(T, H, 1, sig)) / 2;
-const halfLocal = (T, sig) => (localBestResponse(T, H, 0, sig) + localBestResponse(T, H, 1, sig)) / 2;   // gate 3's tool, checked here
+const halfLocal = (T, sig, roll = sig) => (localBestResponse(T, H, 0, sig, roll) + localBestResponse(T, H, 1, sig, roll)) / 2;   // gate 3's tool, checked here
 if (out) fs.writeFileSync(out, JSON.stringify({ bids, actions: acts, hands: H.map(h => h.map(x => x.key)) }) + "\n");
 let eBlue = 0, eEngine = 0, eLocal = 0, rows = 0;
 const t0 = Date.now();
@@ -34,7 +34,7 @@ for (const starter of [0, 1]) {                       // one starter at a time: 
     if (out) seen.push([n, r]);
     if ((seen.length || 0) % 20000 === 0 && seen.length) console.log(`  starter ${starter}: ${seen.length} re-solves (${((Date.now() - t0) / 60000).toFixed(1)} min)`);
   } });
-  const eb = half(T, blue), ee = half(T, sig), el = opt("lbr", "") ? halfLocal(T, sig) : NaN;
+  const eb = half(T, blue), ee = half(T, sig), el = opt("lbr", "") ? halfLocal(T, sig, opt("lbr") === "blueprint" ? blue : sig) : NaN;
   console.log(`starter ${starter}: blueprint (${name}) ${eb.toFixed(4)}, engine ${ee.toFixed(4)}${opt("lbr", "") ? `, engine against local best response ${el.toFixed(4)}` : ""}`);
   eBlue += eb / 2; eEngine += ee / 2; eLocal += el / 2;
   for (const [n, r] of seen) {
