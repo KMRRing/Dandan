@@ -1,0 +1,19 @@
+name: Hold'em gate 1
+# Gate 1's game (lab/holdem/hd-gate1.mjs): heads-up, betting pre-flop and on the flop, turn and river dealt face up, 5 big
+# blinds, 12-card deck, solved exactly on a grid of `points` to under 0.005 bb on-grid (Fable 1 Dec 17:40Z).
+on:
+  workflow_dispatch:
+    inputs:
+      points: { description: "Grid points", required: true, default: "16" }
+permissions:
+  contents: read
+jobs:
+  solve:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Solve
+        run: node --max-old-space-size=6500 lab/holdem/hd-gate1.mjs "${{ inputs.points }}" | tee -a "$GITHUB_STEP_SUMMARY"
