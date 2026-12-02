@@ -1,0 +1,8 @@
+{
+  "id": "ch-r19-arasan2",
+  "script": "ch-match.mjs",
+  "args": "{shard} {shards} {out} 10 20261202 a=lab/chess/nets/g19.json b=arasan:2 sims=960 open=6 cap=600",
+  "shards": 32,
+  "timeoutMin": 300,
+  "purpose": "Chess, g19's gate part 2: g19 at 960 simulations against Arasan level 2 on g1's openings, 600-ply cap, compared with the best at 960, g17's 0.831 (ch-r17-arasan2)."
+}
