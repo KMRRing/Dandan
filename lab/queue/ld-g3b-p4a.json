@@ -1,0 +1,8 @@
+{
+  "id": "ld-g3b-p4a",
+  "script": "ld-match.mjs",
+  "args": "{shard} {shards} {out} 2 20261266 a=5 b=5 level=lbr2 rerank=8 lpasses=10 blueprint=lab/liars/nets/5v5-p4.json passes=30 top=8",
+  "shards": 52,
+  "timeoutMin": 360,
+  "purpose": "Liar's Dice gate 3, second exploiter (Fable 2 Dec 14:05Z: p4 rollouts alone read -0.158 against Hard's -0.319 on these deals, so try the engine's own next re-solve): ld-match.mjs level=lbr2 on tranche a's deals, paired seats, against the engine over 5v5-p4 (top 8, 30 passes, depth 2). Full-width p4 look-ahead at each exploiter decision, then its best 8 moves re-valued through the engine's own re-solve of its next move (10 passes) and p4 after that. Read with ld-match-sum.mjs ld-g3b-p4a,ld-g3-p4a,ld-g2-p4a."
+}

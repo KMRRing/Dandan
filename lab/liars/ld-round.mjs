@@ -28,6 +28,8 @@ export function makePlayer({ a, b, blueprint = "uniform", passes = 30, top = 0 }
   return {
     H,
     continuation: n => payoffMatrix(n, H, blue, 0, BIASES.blueprint, plain, blue.markov === true),
+    /** The engine's re-solve at `n` (its strategy per hand, and the values it protects below each action). */
+    resolveAt: (n, ranges, protect, p = passes) => resolve(buildSubgame(n, H, blue, memo[n.who], { top }), H, ranges, protect, p),
     round(rng, starter, onDecision, { cups = [roll(rng, OPTS).slice(0, a), roll(rng, OPTS).slice(0, b)], choose = null } = {}) {
       const T = lazyTree(a, b, starter), hand = cups.map((d, s) => index[s].get(keyOf(d)));
       let n = T.root, ranges = H.map(hs => hs.map(() => 1)), protect = null;
@@ -35,7 +37,7 @@ export function makePlayer({ a, b, blueprint = "uniform", passes = 30, top = 0 }
       while (!n.leaf) {
         const t = Date.now(), { strategy, next } = resolve(buildSubgame(n, H, blue, memo[n.who], { top }), H, ranges, protect, passes);
         onDecision?.(n, ranges, strategy);
-        const theirs = choose?.(n, strategy, hand[n.who], cups, ranges), act = theirs ?? pick(rng, strategy[hand[n.who]]);
+        const theirs = choose?.(n, strategy, hand[n.who], cups, ranges, next), act = theirs ?? pick(rng, strategy[hand[n.who]]);
         steps.push({ act: n.acts[act], who: n.who, width: n.acts.length, ms: Date.now() - t, ...(theirs !== undefined && theirs !== null ? { outside: true } : {}) });
         ranges = ranges.map((rs, s) => {
           if (s !== n.who) return rs;

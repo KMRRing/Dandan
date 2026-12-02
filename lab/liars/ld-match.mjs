@@ -7,6 +7,8 @@
 // level=lbr is gate 3's exploiter (Fable 2 Dec 08:00Z): at its decisions it weighs every legal move (full width) by its
 // value if both seats then play the blueprint, over the engine's public range at that point, and plays the best; it is
 // scored against the real engine. Each round also records its own estimate at its first decision (est), a loose bound.
+// level=lbr2 (Fable 2 Dec 14:05Z, if lbr can't beat Hard): the same full-width p4 look-ahead, then its best `rerank` moves
+// (8) re-valued with the engine's real re-solve of its next move (at `lpasses`, 10) and p4 after that.
 // usage: node lab/liars/ld-match.mjs <shard> <shards> <out> <pairs> <first seed> [a=5] [b=5] [level=hard|self] [blueprint=uniform] [passes=30] [top=0]
 import fs from "node:fs";
 import { spawnSync } from "node:child_process";
@@ -53,6 +55,32 @@ function exploit(n, h, ranges) {
   if (est === null) est = bestQ / tot;
   return best;
 }
+/** lbr2: p4's look-ahead over every move, then the best `rerank` re-valued through the engine's own next re-solve. */
+const rerank = Number(opt("rerank", 8)), lpasses = Number(opt("lpasses", 10));
+function exploit2(n, h, ranges, strategy, next) {
+  const x = n.who, e = 1 - x, H = player.H, nJ = H[1].length, post = ranges[e].map((r, j) => r * H[e][j].p);
+  const tot = post.reduce((s, v) => s + v, 0), mine = (M, i, j) => (x === 0 ? M[i * nJ + j] : -M[j * nJ + i]);
+  const q0 = n.kids.map(k => { const M = player.continuation(k); let q = 0; for (let j = 0; j < post.length; j++) q += post[j] * mine(M, h, j); return q; });
+  const order = q0.map((q, a) => a).sort((a, b) => q0[b] - q0[a]).slice(0, rerank);
+  let best = order[0], bestQ = q0[order[0]];
+  for (const a of order) {
+    const k = n.kids[a];
+    if (k.leaf) { if (q0[a] > bestQ) { bestQ = q0[a]; best = a; } continue; }
+    // the engine's view after my move: my range reweighted by its re-solve at n (as a round does), its protected values
+    const rs = ranges.map((r, s) => { if (s !== x) return r; const w = r.map((v, i) => v * strategy[i][a]); return w.some(v => v > 0) ? w : r.map(() => 1); });
+    const { strategy: se } = player.resolveAt(k, rs, next[a], lpasses);
+    let q = 0;
+    for (let j = 0; j < post.length; j++) {
+      if (!post[j]) continue;
+      let v = 0;
+      k.kids.forEach((kk, b) => { if (se[j][b]) v += se[j][b] * mine(player.continuation(kk), h, j); });
+      q += post[j] * v;
+    }
+    if (q > bestQ) { bestQ = q; best = a; }
+  }
+  if (est === null) est = bestQ / tot;
+  return best;
+}
 const engineScore = (leaf, cups, engineSeat) => {
   const held = tableCount(cups, leaf.bid, OPTS) >= leaf.bid.n, loser = held ? leaf.challenger : leaf.bid.s;
   return loser === engineSeat ? -leaf.stake : leaf.stake;
@@ -65,8 +93,8 @@ for (let p = 0; p < Number(pairs); p++) {
   for (const engineSeat of [0, 1]) {
     est = null;
     const t0 = Date.now(), botRng = seeded(mix(Number(seed0) + 1, Number(shard) * 1000 + p));   // the bot's dice-free randomness, the same in both rounds
-    const { steps, leaf } = player.round(rng, starter, null, { cups: deal, choose: (n, _s, h, cups, ranges) => (n.who === engineSeat || level === "self" ? null : level === "lbr" ? exploit(n, h, ranges) : botAt(n, cups, n.who, starter, botRng)) });
-    rounds.push({ engineSeat, score: engineScore(leaf, deal, engineSeat), moves: steps.map(s => (s.outside ? `bot:${s.act}` : s.act)).join(" "), who: steps.map(s => s.who).join(""), s: Math.round((Date.now() - t0) / 1000), ...(level === "lbr" ? { est: est === null ? null : +est.toFixed(4) } : {}) });
+    const { steps, leaf } = player.round(rng, starter, null, { cups: deal, choose: (n, _s, h, cups, ranges, next) => (n.who === engineSeat || level === "self" ? null : level === "lbr" ? exploit(n, h, ranges) : level === "lbr2" ? exploit2(n, h, ranges, _s, next) : botAt(n, cups, n.who, starter, botRng)) });
+    rounds.push({ engineSeat, score: engineScore(leaf, deal, engineSeat), moves: steps.map(s => (s.outside ? `bot:${s.act}` : s.act)).join(" "), who: steps.map(s => s.who).join(""), s: Math.round((Date.now() - t0) / 1000), ...(level.startsWith("lbr") ? { est: est === null ? null : +est.toFixed(4) } : {}) });
   }
   fs.appendFileSync(out, JSON.stringify({ pair: `${shard}.${p}`, deal: deal.map(d => d.join("")), starter, rounds, mean: (rounds[0].score + rounds[1].score) / 2 }) + "\n");
 }
