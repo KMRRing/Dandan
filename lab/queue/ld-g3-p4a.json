@@ -1,0 +1,8 @@
+{
+  "id": "ld-g3-p4a",
+  "script": "ld-match.mjs",
+  "args": "{shard} {shards} {out} 2 20261266 a=5 b=5 level=lbr blueprint=lab/liars/nets/5v5-p4.json passes=30 top=8",
+  "shards": 52,
+  "timeoutMin": 120,
+  "purpose": "Liar's Dice gate 3 (Fable 2 Dec 08:00Z): the exploiter (ld-match.mjs level=lbr) against the engine over 5v5-p4 (top 8, 30 passes, depth 2) on tranche a's deals, paired seats. The exploiter weighs every legal move by its value if both seats then play p4, over the engine's public range, and plays the best. The played score is an honest lower bound on the engine's exploitability, set against Hard's -0.246; each round's est is the exploiter's own p4 estimate, a loose bound (at 2v1 p11 rollouts found 0.057 of 0.110). Read with ld-match-sum.mjs ld-g3-p4a,ld-g2-p4a."
+}

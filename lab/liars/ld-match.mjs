@@ -4,6 +4,9 @@
 // from the engine's side (the loser of a round loses its stake in lives). Each line a pair: both rounds and their mean.
 // Codex's bot assumes five dice a cup (it bids up to 10 at two seats), so the match is for Codex's size, 5×5.
 // level=self plays the engine against itself on the same deals (Fable 1 Dec 21:50Z: its frequencies against the gate's).
+// level=lbr is gate 3's exploiter (Fable 2 Dec 08:00Z): at its decisions it weighs every legal move (full width) by its
+// value if both seats then play the blueprint, over the engine's public range at that point, and plays the best; it is
+// scored against the real engine. Each round also records its own estimate at its first decision (est), a loose bound.
 // usage: node lab/liars/ld-match.mjs <shard> <shards> <out> <pairs> <first seed> [a=5] [b=5] [level=hard|self] [blueprint=uniform] [passes=30] [top=0]
 import fs from "node:fs";
 import { spawnSync } from "node:child_process";
@@ -33,6 +36,23 @@ function botAt(n, cups, botSeat, starter, rng) {
   if (i < 0) throw new Error(`the bot's ${key} isn't legal at '${n.hist}' (${n.acts.join(" ")})`);
   return i;
 }
+/** Gate 3's exploiter at its node `n`, holding hand index `h`: every legal move valued as if both seats then play the
+ *  blueprint, over the engine's public range here; the best move's index. Its value at the round's first such decision is
+ *  kept as the exploiter's own estimate (stakes a round, its side). */
+let est = null;
+function exploit(n, h, ranges) {
+  const x = n.who, e = 1 - x, nJ = player.H[1].length, post = ranges[e].map((r, j) => r * player.H[e][j].p);
+  const tot = post.reduce((s, v) => s + v, 0);
+  let best = 0, bestQ = -Infinity;
+  n.kids.forEach((k, a) => {
+    const M = player.continuation(k);
+    let q = 0;
+    for (let j = 0; j < post.length; j++) q += post[j] * (x === 0 ? M[h * nJ + j] : -M[j * nJ + h]);
+    if (q > bestQ) { bestQ = q; best = a; }
+  });
+  if (est === null) est = bestQ / tot;
+  return best;
+}
 const engineScore = (leaf, cups, engineSeat) => {
   const held = tableCount(cups, leaf.bid, OPTS) >= leaf.bid.n, loser = held ? leaf.challenger : leaf.bid.s;
   return loser === engineSeat ? -leaf.stake : leaf.stake;
@@ -43,9 +63,10 @@ const rng = seeded(mix(Number(seed0), Number(shard)));
 for (let p = 0; p < Number(pairs); p++) {
   const deal = [roll(rng, OPTS).slice(0, a), roll(rng, OPTS).slice(0, b)], starter = p % 2, rounds = [];
   for (const engineSeat of [0, 1]) {
+    est = null;
     const t0 = Date.now(), botRng = seeded(mix(Number(seed0) + 1, Number(shard) * 1000 + p));   // the bot's dice-free randomness, the same in both rounds
-    const { steps, leaf } = player.round(rng, starter, null, { cups: deal, choose: (n, _s, _h, cups) => (n.who === engineSeat || level === "self" ? null : botAt(n, cups, n.who, starter, botRng)) });
-    rounds.push({ engineSeat, score: engineScore(leaf, deal, engineSeat), moves: steps.map(s => (s.outside ? `bot:${s.act}` : s.act)).join(" "), who: steps.map(s => s.who).join(""), s: Math.round((Date.now() - t0) / 1000) });
+    const { steps, leaf } = player.round(rng, starter, null, { cups: deal, choose: (n, _s, h, cups, ranges) => (n.who === engineSeat || level === "self" ? null : level === "lbr" ? exploit(n, h, ranges) : botAt(n, cups, n.who, starter, botRng)) });
+    rounds.push({ engineSeat, score: engineScore(leaf, deal, engineSeat), moves: steps.map(s => (s.outside ? `bot:${s.act}` : s.act)).join(" "), who: steps.map(s => s.who).join(""), s: Math.round((Date.now() - t0) / 1000), ...(level === "lbr" ? { est: est === null ? null : +est.toFixed(4) } : {}) });
   }
   fs.appendFileSync(out, JSON.stringify({ pair: `${shard}.${p}`, deal: deal.map(d => d.join("")), starter, rounds, mean: (rounds[0].score + rounds[1].score) / 2 }) + "\n");
 }
