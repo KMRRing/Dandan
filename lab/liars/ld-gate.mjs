@@ -46,4 +46,4 @@ for (const starter of [0, 1]) {                       // one starter at a time: 
   }
 }
 console.log(`ld-gate ${a}v${b}: blueprint exploitability ${eBlue.toFixed(4)}; engine (continual re-solving, depth ${depth}, Modicum k=${Object.keys(BIASES).length} lean ×${opt("lean", 4)}, ${passes} passes${opt("top", "0") !== "0" ? `, ${opt("top") === "cheapest" ? "each face's cheapest bid" : `top ${opt("top")} bids`} below the first ply` : ""}) ${eEngine.toFixed(4)} stakes a round (${((Date.now() - t0) / 60000).toFixed(0)} min)${out ? `; ${rows} policy states written to ${out}` : ""}`);
-if (opt("lbr", "")) console.log(`ld-gate ${a}v${b}: engine against local best response ${eLocal.toFixed(4)} (one-step deviation, then the engine's own strategy for both seats)`);
+if (opt("lbr", "")) console.log(`ld-gate ${a}v${b}: engine against local best response ${eLocal.toFixed(4)} (one-step deviation; look-ahead by ${opt("lbr") === "blueprint" ? "the blueprint" : "the engine's own strategy"} for both seats)`);
