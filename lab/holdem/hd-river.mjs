@@ -105,9 +105,11 @@ export function raised(state, to) {
   return { bets: b, bet: to, raise: Math.max(raise, to - bet), acted, p: 1 - p };
 }
 
-/** A solver over one tree and board: CFR+ passes, the average strategy, best responses. Scratch rows are kept by depth. */
-export function makeSolver(tree, tab) {
-  const { H } = tab, maxA = tree.widest;
+/** A solver over one tree and board: CFR+ passes (or DCFR, Brown and Sandholm 2019: positive regrets discounted by
+ *  t^1.5/(t^1.5+1), negative halved, the average by (t/(t+1))^2; Fable 2 Dec 16:05Z, to cut passes), the average strategy,
+ *  best responses. Scratch rows are kept by depth. */
+export function makeSolver(tree, tab, { scheme = "cfr+" } = {}) {
+  const { H } = tab, maxA = tree.widest, dcfr = scheme === "dcfr";
   const scratch = Array.from({ length: tree.deepest + 1 }, () => ({
     s: new Float64Array(maxA * H),
     reach: Array.from({ length: maxA }, () => new Float64Array(H)),
@@ -133,8 +135,8 @@ export function makeSolver(tree, tab) {
     const A = n.acts.length;
     for (let h = 0; h < H; h++) {
       let t = 0;
-      for (let a = 0; a < A; a++) t += from[a * H + h];
-      for (let a = 0; a < A; a++) s[a * H + h] = t > 0 ? from[a * H + h] / t : 1 / A;
+      for (let a = 0; a < A; a++) t += Math.max(0, from[a * H + h]);          // DCFR's regrets can be negative
+      for (let a = 0; a < A; a++) s[a * H + h] = t > 0 ? Math.max(0, from[a * H + h]) / t : 1 / A;
     }
     return s;
   };
@@ -152,6 +154,15 @@ export function makeSolver(tree, tab) {
     if (n.p !== me) { for (let a = 0; a < A; a++) for (let h = 0; h < H; h++) out[h] += sc.vals[a][h]; return; }
     for (let a = 0; a < A; a++) for (let h = 0; h < H; h++) out[h] += s[a * H + h] * sc.vals[a][h];
     const mine = me ? r1 : r0;
+    if (dcfr) {
+      const up = w ** 1.5 / (w ** 1.5 + 1), avg = (w / (w + 1)) ** 2;
+      for (let a = 0; a < A; a++) for (let h = 0; h < H; h++) {
+        const i = a * H + h, r = n.reg[i];
+        n.reg[i] = r * (r > 0 ? up : 0.5) + sc.vals[a][h] - out[h];
+        n.sum[i] = n.sum[i] * avg + mine[h] * s[i];
+      }
+      return;
+    }
     for (let a = 0; a < A; a++) for (let h = 0; h < H; h++) {
       const i = a * H + h;
       n.reg[i] = Math.max(0, n.reg[i] + sc.vals[a][h] - out[h]);
@@ -212,7 +223,7 @@ export function makeSolver(tree, tab) {
     /** Run CFR+ passes t = from..to (linear averaging, as CFR+ does). */
     run(rs, from, to) {
       const out = new Float64Array(H);
-      for (let t = from; t <= to; t++) for (const me of [0, 1]) cfr(tree.root, me, rs[0], rs[1], t, out);
+      for (let t = from; t <= to; t++) for (const me of [0, 1]) cfr(tree.root, me, rs[0], rs[1], t, out);   // t is DCFR's clock too
     },
     /** Each player's best-response gain (chips a hand) and their mean, the exploitability. */
     exploit(rs) {
