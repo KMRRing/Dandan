@@ -26,7 +26,7 @@ export function grid(minTo, maxTo, points) {
  * half included. `start` is the betting state to grow from (the river's opening by default): { bets, bet, raise, acted, p }.
  */
 export const OPENING = { bets: [0, 0], bet: 0, raise: BLINDS.big, acted: [false, false], p: 0 };
-export function riverTree({ pot, behind, sizes, start = OPENING }) {
+export function riverTree({ pot, behind, sizes, start = OPENING, depth = 0 }) {
   const base = pot / 2;
   let count = 0, acting = 0, deepest = 0, widest = 0;
   const node = (bets, bet, raise, acted, p, depth) => {
@@ -51,7 +51,7 @@ export function riverTree({ pot, behind, sizes, start = OPENING }) {
     widest = Math.max(widest, n.acts.length);
     return n;
   };
-  const root = node(start.bets, start.bet, start.raise, start.acted, start.p, 0);
+  const root = node(start.bets, start.bet, start.raise, start.acted, start.p, depth);
   return { root, count, acting, deepest, widest };
 }
 
@@ -120,6 +120,8 @@ export function makeSolver(tree, tab) {
   init(tree.root);
 
   const terminal = (t, me, r, out) => {
+    // a re-solving gadget's way out: its player takes the values it had (already counterfactual); the other side gets 0
+    if (t.kind === "value") { if (me === t.who) out.set(t.v); else out.fill(0); return; }
     meet(t.kind, r, tab, out);
     // whoever folds loses what they put in; at a showdown the pot is level, so the stake is either side's share
     const amt = t.kind === "fold" ? (t.loser === me ? -1 : 1) * t.put[t.loser] : t.put[1 - me];
@@ -180,6 +182,21 @@ export function makeSolver(tree, tab) {
     }
   };
 
+  /** Values for `me` at `n` with both sides on their average strategies, against the other's reach `r`, into `out`. */
+  const values = (n, me, r, out) => {
+    if (!n.acts) return terminal(n, me, r, out);
+    const A = n.acts.length, sc = scratch[n.depth], s = strategy(n, n.sum, sc.s);
+    out.fill(0);
+    for (let a = 0; a < A; a++) {
+      const ra = sc.reach[a];
+      if (n.p === me) ra.set(r); else for (let h = 0; h < H; h++) ra[h] = r[h] * s[a * H + h];
+    }
+    for (let a = 0; a < A; a++) {
+      values(n.kids[a], me, sc.reach[a], sc.vals[a]);
+      for (let h = 0; h < H; h++) out[h] += (n.p === me ? s[a * H + h] : 1) * sc.vals[a][h];
+    }
+  };
+
   /** Expected value of a vector of hand values under a reach, per pair of hands that can meet. */
   const weigh = (v, mine, theirs) => {
     let num = 0, den = 0;
@@ -205,7 +222,9 @@ export function makeSolver(tree, tab) {
     /** A terminal's values for `me` against reach `r`, into `out` (for walks outside the solver, e.g. hd-river-br.mjs). */
     leaf: (t, me, r, out) => terminal(t, me, r, out),
     /** Best-response values for `me` at the tree's root against the other's reach `r`, into `out`. */
-    bestResponseInto: (me, r, out) => bestResponse(tree.root, me, r, out),
+    bestResponseInto: (me, r, out, from = tree.root) => bestResponse(from, me, r, out),
+    /** Values for `me` at node `n` under both average strategies, against reach `r`, into `out`. */
+    valuesAt: (n, me, r, out) => values(n, me, r, out),
     weigh,
     /** Run until exploitability is under `bar` chips (Fable 1 Dec 19:45Z: 0.005 bb), checking every `step`; returns the count. */
     converge(rs, bar, { step = 50, max = 20000 } = {}) {
