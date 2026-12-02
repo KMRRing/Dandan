@@ -137,6 +137,41 @@ export function bestResponse(T, H, i, sig) {
   return walk(T.root, H[o].map(() => 1)).reduce((s, x, h) => s + H[i][h].p * x, 0);
 }
 
+/** Seat `i`'s local best response value (Lisý and Bowling 2017; Fable 2 Dec 02:20Z, gate 3) against `sig` (node, hand →
+ *  probabilities, used for both seats' continuation): at each of its decisions seat `i` takes, for each hand, the action
+ *  whose value is best if both seats then play `sig` (a one-step deviation, `sig` as the rollout), and plays on the same
+ *  way at its later decisions. Every action is considered (full width). Never above the best response. */
+export function localBestResponse(T, H, i, sig) {
+  const o = 1 - i, sign = i === 0 ? 1 : -1;
+  const leaf = (n, rO) => {
+    const U = leafValues(n, H);
+    return H[i].map((_, a) => H[o].reduce((s, ho, b) => s + ho.p * rO[b] * sign * (i === 0 ? U[a][b] : U[b][a]), 0));
+  };
+  const theirs = (n, rO, f) => {                         // the other seat moves by sig; f values each child
+    const ps = H[o].map((_, h) => (rO[h] > 0 ? sig(n, h) : null)), v = H[i].map(() => 0);
+    n.kids.forEach((k, ai) => {
+      const r = rO.map((x, h) => (x > 0 ? x * ps[h][ai] : 0));
+      if (r.some(x => x > 0)) f(k, r).forEach((x, h) => { v[h] += x; });
+    });
+    return v;
+  };
+  // values when both seats play sig from here: the one-step look-ahead's rollout
+  const onSig = (n, rO) => {
+    if (n.leaf) return leaf(n, rO);
+    if (n.who !== i) return theirs(n, rO, onSig);
+    const kids = n.kids.map(k => onSig(k, rO));
+    return H[i].map((_, h) => sig(n, h).reduce((s, p, ai) => s + p * kids[ai][h], 0));
+  };
+  const walk = (n, rO) => {
+    if (n.leaf) return leaf(n, rO);
+    if (n.who !== i) return theirs(n, rO, walk);
+    const q = n.kids.map(k => onSig(k, rO)), pick = H[i].map((_, h) => q.reduce((b, v, ai) => (v[h] > q[b][h] ? ai : b), 0));
+    const kids = n.kids.map((k, ai) => (pick.includes(ai) ? walk(k, rO) : null));
+    return H[i].map((_, h) => kids[pick[h]][h]);
+  };
+  return walk(T.root, H[o].map(() => 1)).reduce((s, x, h) => s + H[i][h].p * x, 0);
+}
+
 /** Exploitability of a pair of strategies (one function serves both seats), averaged over who bids first. */
 export function exploitability(trees, H, sig) {
   let e = 0;

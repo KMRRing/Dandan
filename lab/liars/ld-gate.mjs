@@ -7,7 +7,7 @@
 // usage: node lab/liars/ld-gate.mjs <a> <b> [bp=30 | blueprint=<file>|uniform] [passes=100] [depth=2] [lean=4] [top=<bids kept below the first ply: a number from the blueprint, cheapest (each face's cheapest bid), 0 all>] [data=<out.jsonl>]
 import fs from "node:fs";
 import { hands, tree, continualStrategy, modicum, BIASES, setLean, topActions, cheapestActions } from "./ld-engine.mjs";
-import { bestResponse, solver } from "./ld-small.mjs";
+import { bestResponse, localBestResponse, solver } from "./ld-small.mjs";
 import { bidIndex, inputOf } from "./ld-value.mjs";
 import { policyNet, actionList } from "./ld-policy.mjs";
 
@@ -17,8 +17,9 @@ const passes = Number(opt("passes", 100)), depth = Number(opt("depth", 2)), file
 setLean(Number(opt("lean", 4)));
 const bids = bidIndex([tree(a, b, 0), tree(a, b, 1)]), acts = actionList(bids);
 const half = (T, sig) => (bestResponse(T, H, 0, sig) + bestResponse(T, H, 1, sig)) / 2;
+const halfLocal = (T, sig) => (localBestResponse(T, H, 0, sig) + localBestResponse(T, H, 1, sig)) / 2;   // gate 3's tool, checked here
 if (out) fs.writeFileSync(out, JSON.stringify({ bids, actions: acts, hands: H.map(h => h.map(x => x.key)) }) + "\n");
-let eBlue = 0, eEngine = 0, rows = 0;
+let eBlue = 0, eEngine = 0, eLocal = 0, rows = 0;
 const t0 = Date.now();
 for (const starter of [0, 1]) {                       // one starter at a time: the payoff matrices of one tree are what fits
   const T = tree(a, b, starter);
@@ -33,9 +34,9 @@ for (const starter of [0, 1]) {                       // one starter at a time: 
     if (out) seen.push([n, r]);
     if ((seen.length || 0) % 20000 === 0 && seen.length) console.log(`  starter ${starter}: ${seen.length} re-solves (${((Date.now() - t0) / 60000).toFixed(1)} min)`);
   } });
-  const eb = half(T, blue), ee = half(T, sig);
-  console.log(`starter ${starter}: blueprint (${name}) ${eb.toFixed(4)}, engine ${ee.toFixed(4)}`);
-  eBlue += eb / 2; eEngine += ee / 2;
+  const eb = half(T, blue), ee = half(T, sig), el = opt("lbr", "") ? halfLocal(T, sig) : NaN;
+  console.log(`starter ${starter}: blueprint (${name}) ${eb.toFixed(4)}, engine ${ee.toFixed(4)}${opt("lbr", "") ? `, engine against local best response ${el.toFixed(4)}` : ""}`);
+  eBlue += eb / 2; eEngine += ee / 2; eLocal += el / 2;
   for (const [n, r] of seen) {
     const me = n.who, tot = r[me].reduce((s, x, i) => s + x * H[me][i].p, 0);
     if (!(tot > 0)) continue;
@@ -45,3 +46,4 @@ for (const starter of [0, 1]) {                       // one starter at a time: 
   }
 }
 console.log(`ld-gate ${a}v${b}: blueprint exploitability ${eBlue.toFixed(4)}; engine (continual re-solving, depth ${depth}, Modicum k=${Object.keys(BIASES).length} lean ×${opt("lean", 4)}, ${passes} passes${opt("top", "0") !== "0" ? `, ${opt("top") === "cheapest" ? "each face's cheapest bid" : `top ${opt("top")} bids`} below the first ply` : ""}) ${eEngine.toFixed(4)} stakes a round (${((Date.now() - t0) / 60000).toFixed(0)} min)${out ? `; ${rows} policy states written to ${out}` : ""}`);
+if (opt("lbr", "")) console.log(`ld-gate ${a}v${b}: engine against local best response ${eLocal.toFixed(4)} (one-step deviation, then the engine's own strategy for both seats)`);
