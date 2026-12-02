@@ -1,0 +1,8 @@
+{
+  "id": "ch-g20",
+  "script": "ch-selfplay.mjs",
+  "args": "{shard} {shards} {out} 600 20261282 net=lab/chess/nets/g20.json sims=960 cap=300 keep=16 noise=0.4",
+  "shards": 64,
+  "timeoutMin": 450,
+  "purpose": "Chess, generation 20's self-play by g20, at 960 simulations (Fable 1 Dec 13:40Z: 960 was worth +242 Elo and +130 on Arasan 2): 38,400 games, noise 0.4, root values recorded. Used only if g20 passes both gates (at 960)."
+}

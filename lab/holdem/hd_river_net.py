@@ -1,0 +1,89 @@
+"""Hold'em's river net (Fable 2 Dec 20:05Z): a river spot in (board, pot, the stacks behind, both seats' ranges over the
+1,326 hands), both seats' counterfactual values per hand out, pot-normalised. Trained on lab/holdem/hd-river-data.mjs
+spots (exact DCFR solves); held-out error is the number that decides how much more data to make: mean absolute error,
+pot-normalised and in big blinds, on 10% of spots held out.
+Zero-sum as DeepStack did it, in the output layer: half the range-weighted sum of both seats' values is taken off both,
+so r0.v0 + r1.v1 = 0 exactly. Suit symmetry: a spot with its suits permuted is the same spot under the rules (no human
+knowledge), so each training spot is seen under a random one of the 24 permutations each epoch.
+usage: python3 lab/holdem/hd_river_net.py <data.jsonl> [...] [--out net.json] [--h 512,512] [--epochs 200] [--lr 1e-3]"""
+import argparse, base64, itertools, json, random
+import numpy as np, torch, torch.nn as nn
+
+ap = argparse.ArgumentParser(); ap.add_argument("data", nargs="+"); ap.add_argument("--out", default="")
+ap.add_argument("--h", default="512,512"); ap.add_argument("--epochs", type=int, default=200); ap.add_argument("--lr", type=float, default=1e-3)
+ap.add_argument("--batch", type=int, default=64)
+a = ap.parse_args(); random.seed(1); np.random.seed(1); torch.manual_seed(1)
+
+STACK, BB, N = 10000, 100, 1326
+HANDS = [(i, j) for i in range(52) for j in range(i + 1, 52)]           # hd-river.mjs's order: deck pairs, i < j
+INDEX = {h: k for k, h in enumerate(HANDS)}
+# under a suit permutation p, card c -> (c & ~3) | p[c & 3]; hands map to hands (sorted)
+PERMS = []
+for p in itertools.permutations(range(4)):
+    card = np.array([(c & ~3) | p[c & 3] for c in range(52)])
+    hand = np.array([INDEX[tuple(sorted((card[i], card[j])))] for i, j in HANDS])
+    PERMS.append((card, hand))
+
+rows = [json.loads(l) for f in a.data for l in open(f) if l.startswith("{")]
+random.shuffle(rows); cut = max(1, len(rows) // 10)
+
+def tensors(rs, perm=None):
+    """Inputs, targets (pot-normalised values) and masks (hands the board leaves), under suit permutation `perm`."""
+    X, Y, R, M, P = [], [], [], [], []
+    for r in rs:
+        card, hand = PERMS[random.randrange(24)] if perm == "random" else PERMS[0]
+        board = np.zeros(52, np.float32); board[card[r["board"]]] = 1
+        rng = np.zeros((2, N), np.float32); val = np.zeros((2, N), np.float32)
+        for s in (0, 1):
+            rng[s, hand] = r["ranges"][s]; val[s, hand] = np.array(r["values"][s]) / r["pot"]
+        live = np.ones(N, np.float32); live[[k for k, (i, j) in enumerate(HANDS) if board[i] or board[j]]] = 0
+        X.append(np.concatenate([board, [r["pot"] / STACK, r["behind"] / STACK], rng.ravel()]))
+        Y.append(val.ravel()); R.append(rng.ravel()); M.append(np.concatenate([live, live])); P.append(r["pot"])
+    t = lambda v: torch.tensor(np.array(v), dtype=torch.float32)
+    return t(X), t(Y), t(R), t(M), t(P)
+
+class Net(nn.Module):
+    def __init__(self, dims):
+        super().__init__()
+        mods = []
+        for i in range(len(dims) - 1):
+            mods.append(nn.Linear(dims[i], dims[i + 1]))
+            if i < len(dims) - 2: mods.append(nn.PReLU())
+        self.body = nn.Sequential(*mods)
+    def forward(self, x, r):
+        v = self.body(x)
+        e = 0.5 * (r * v).sum(1, keepdim=True)                       # the zero-sum violation, taken off both seats
+        return v - e
+
+hx, hy, hr, hm, hp = tensors(rows[:cut])
+dims = [52 + 2 + 2 * N] + [int(h) for h in a.h.split(",")] + [2 * N]
+net = Net(dims); opt = torch.optim.Adam(net.parameters(), lr=a.lr); sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, a.epochs)
+train = rows[cut:]
+print(f"hd_river_net: {len(rows)} spots, {len(train)} to train (x24 suit permutations), {cut} held out; net {dims}", flush=True)
+
+def err(x, y, r, m, p):
+    """Mean absolute error over live hands: pot-normalised, and in big blinds."""
+    with torch.no_grad():
+        d = (net(x, r) - y).abs() * m
+        pn = d.sum() / m.sum()
+        bb = ((d * p[:, None] / BB).sum() / m.sum())
+    return pn.item(), bb.item()
+
+for e in range(a.epochs):
+    random.shuffle(train)
+    for s in range(0, len(train), a.batch):
+        x, y, r, m, _ = tensors(train[s:s + a.batch], "random")
+        loss = ((net(x, r) - y).abs() * m).sum() / m.sum()
+        opt.zero_grad(); loss.backward(); opt.step()
+    sched.step()
+    if (e + 1) % max(1, a.epochs // 10) == 0:
+        h = err(hx, hy, hr, hm, hp); tr = err(*tensors(train[:cut * 2]))
+        print(f"hd_river_net: epoch {e + 1}: held out {h[0]:.4f} pot ({h[1]:.3f} bb), train {tr[0]:.4f} pot ({tr[1]:.3f} bb)", flush=True)
+
+h = err(hx, hy, hr, hm, hp)
+print(json.dumps({"spots": len(rows), "heldOut": cut, "heldOutPot": round(h[0], 5), "heldOutBB": round(h[1], 4)}))
+if a.out:
+    packed = lambda t: base64.b64encode(t.detach().flatten().numpy().astype("<f4").tobytes()).decode()
+    layers = [m for m in net.body if isinstance(m, nn.Linear)]
+    json.dump({"kind": "hd-river", "dims": dims, "layers": [{"w": packed(l.weight), "b": packed(l.bias), "in": l.in_features, "out": l.out_features} for l in layers],
+               "prelu": [m.weight.item() for m in net.body if isinstance(m, nn.PReLU)], "heldOut": h}, open(a.out, "w"))

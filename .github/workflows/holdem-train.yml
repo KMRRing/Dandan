@@ -1,0 +1,44 @@
+name: Hold'em train
+# Hold'em's nets (lab/holdem/hd_river_net.py for now): fetch the named data jobs from the lab store, train on GitHub CPU,
+# report held-out error, and commit the net when a name is given (Fable 2 Dec 20:05Z: scale data only while it falls).
+on:
+  workflow_dispatch:
+    inputs:
+      jobs: { description: "Data jobs, comma-separated (e.g. hd-river-1)", required: true }
+      args: { description: "Training arguments", required: false, default: "--epochs 200 --h 512,512" }
+      name: { description: "Commit the net as lab/holdem/nets/<name>.json (blank: don't)", required: false, default: "" }
+permissions:
+  contents: write
+concurrency: { group: holdem-train, cancel-in-progress: false }
+jobs:
+  train:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Fetch
+        env:
+          LAB_READ_KEY: "${{ secrets.LAB_READ_KEY }}"
+          LAB_BUCKET: dandan-lab-807207481983
+        run: |
+          printf '%s' "$LAB_READ_KEY" > "$RUNNER_TEMP/key.json"
+          LAB_KEY="$RUNNER_TEMP/key.json" node lab/schafkopf/sk-fetch.mjs "$RUNNER_TEMP/data" "${{ inputs.jobs }}" | tee -a "$GITHUB_STEP_SUMMARY"
+          rm -f "$RUNNER_TEMP/key.json"
+      - name: Train
+        run: |
+          pip install -q numpy torch --index-url https://download.pytorch.org/whl/cpu
+          set -o pipefail
+          files=$(find "$RUNNER_TEMP/data" -name '*.jsonl' -size +100c | sort)
+          python3 lab/holdem/hd_river_net.py $files ${{ inputs.args }} --out "$RUNNER_TEMP/net.json" | tee "$RUNNER_TEMP/log.txt"
+          { echo '```'; cat "$RUNNER_TEMP/log.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Commit the net
+        if: inputs.name != ''
+        run: |
+          mkdir -p lab/holdem/nets && cp "$RUNNER_TEMP/net.json" "lab/holdem/nets/${{ inputs.name }}.json"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add lab/holdem/nets && git commit -m "Hold'em net trained on GitHub: ${{ inputs.name }} (${{ inputs.jobs }})" && git pull -q --rebase && git push
