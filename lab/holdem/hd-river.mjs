@@ -22,14 +22,14 @@ export function grid(minTo, maxTo, points) {
 
 /**
  * The betting tree of one river: acting nodes { p, acts, kids, put, depth, state } and terminals { kind: "fold"|"show",
- * loser, put }. `sizes(minTo, maxTo)` gives the raise-tos offered at a node; `put` is each player's chips in, the pot's
+ * loser, put }. `sizes(minTo, maxTo, k)` gives the raise-tos offered at a node, k the raises already made this street; `put` is each player's chips in, the pot's
  * half included. `start` is the betting state to grow from (the river's opening by default): { bets, bet, raise, acted, p }.
  */
 export const OPENING = { bets: [0, 0], bet: 0, raise: BLINDS.big, acted: [false, false], p: 0 };
 export function riverTree({ pot, behind, sizes, start = OPENING, depth = 0 }) {
   const base = pot / 2;
   let count = 0, acting = 0, deepest = 0, widest = 0;
-  const node = (bets, bet, raise, acted, p, depth) => {
+  const node = (bets, bet, raise, acted, p, depth, k = 0) => {
     count++; acting++; deepest = Math.max(deepest, depth);
     const o = 1 - p, toCall = bet - bets[p];
     const n = { p, depth, acts: [], kids: [], put: [base + bets[0], base + bets[1]], state: { bets, bet, raise, acted, p } };
@@ -40,12 +40,12 @@ export function riverTree({ pot, behind, sizes, start = OPENING, depth = 0 }) {
       n.kids.push({ kind: "show", put: [base + nb[0], base + nb[1]] }); count++;
     } else {
       const a = acted.slice(); a[p] = true;
-      n.acts.push("check"); n.kids.push(node(nb, bet, raise, a, o, depth + 1));
+      n.acts.push("check"); n.kids.push(node(nb, bet, raise, a, o, depth + 1, k));
     }
     if (behind > bet && bets[o] < behind) {
-      for (const to of sizes(Math.min(behind, bet + raise), behind)) {
+      for (const to of sizes(Math.min(behind, bet + raise), behind, k)) {
         const b = bets.slice(); b[p] = to; const a = [false, false]; a[p] = true;
-        n.acts.push(to); n.kids.push(node(b, to, Math.max(raise, to - bet), a, o, depth + 1));
+        n.acts.push(to); n.kids.push(node(b, to, Math.max(raise, to - bet), a, o, depth + 1, k + 1));
       }
     }
     widest = Math.max(widest, n.acts.length);
@@ -59,11 +59,12 @@ export function riverTree({ pot, behind, sizes, start = OPENING, depth = 0 }) {
  * Everything one board fixes: the hands it leaves (indices into HANDS, and their cards as 0..6 among the unseen), their
  * showdown groups weakest first, and the pairs that can meet. All vectors in a solve run over these hands only.
  */
-export function boardTables(board) {
-  const on = new Set(board), unseen = DECK.filter(c => !on.has(c));
-  const live = HANDS.map((h, i) => i).filter(i => !on.has(HANDS[i][0]) && !on.has(HANDS[i][1]));
-  const H = live.length, card = live.map(i => HANDS[i].map(c => unseen.indexOf(c)));
-  const sc = live.map(i => score([...HANDS[i], ...board]));
+export function boardTables(board, deck = DECK) {
+  const hands = deck === DECK ? HANDS : deck.flatMap((c, i) => deck.slice(i + 1).map(d => [c, d]));
+  const on = new Set(board), unseen = deck.filter(c => !on.has(c));
+  const live = hands.map((h, i) => i).filter(i => !on.has(hands[i][0]) && !on.has(hands[i][1]));
+  const H = live.length, card = live.map(i => hands[i].map(c => unseen.indexOf(c)));
+  const sc = live.map(i => score([...hands[i], ...board]));
   const order = [...Array(H).keys()].sort((a, b) => sc[a] - sc[b]), groups = [];
   for (const i of order) (groups.length && sc[groups[groups.length - 1][0]] === sc[i] ? groups[groups.length - 1].push(i) : groups.push([i]));
   const meets = (a, b) => !card[a].some(c => card[b].includes(c));
