@@ -1,0 +1,8 @@
+{
+  "id": "ld-self-p4a-100",
+  "script": "ld-match.mjs",
+  "args": "{shard} {shards} {out} 2 20261266 a=5 b=5 level=self blueprint=lab/liars/nets/5v5-p4.json passes=100 top=8",
+  "shards": 52,
+  "timeoutMin": 360,
+  "purpose": "Liar's Dice, iteration 5's early check (Fable 2 Dec 22:10Z): the engine over 5v5-p4 against itself at 100 passes on tranche a's deals (the self-play files keep strategies, not dice, so ld-freq reads matches). Compare with ld-self-p4a at 30 passes: its challenged bids were false 60% of the time and its calls won 50%. If 100 passes bluffs no less, deeper search alone isn't moving the blueprint and ld-i5hc/hd stay held. Read with ld-freq.mjs ld-self-p4a,ld-self-p4a-100."
+}
