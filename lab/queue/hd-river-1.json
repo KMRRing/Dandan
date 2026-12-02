@@ -1,0 +1,8 @@
+{
+  "id": "hd-river-1",
+  "script": "hd-river-data.mjs",
+  "args": "{shard} {shards} {out} 12 20261278 bar=0.05",
+  "shards": 32,
+  "timeoutMin": 90,
+  "purpose": "Hold'em river training data, first batch (Fable 2 Dec 16:05Z, CPU while the A30 is Korbi's call): 384 random river spots at 100 big blinds on 52 cards (pots log-uniform 2-100 bb), raise grid tapering 16/8/4/2, broad ranges sampled along river strength (DeepStack's way), solved by DCFR to under 0.05 bb (about 350 passes, 3 min a spot on one core). Each line: board, pot, behind, both ranges and both seats' root counterfactual values over the 1,326 hands, the targets the turn net's pre-card training averages."
+}

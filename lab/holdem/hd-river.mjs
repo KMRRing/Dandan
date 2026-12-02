@@ -68,7 +68,7 @@ export function boardTables(board, deck = DECK) {
   const order = [...Array(H).keys()].sort((a, b) => sc[a] - sc[b]), groups = [];
   for (const i of order) (groups.length && sc[groups[groups.length - 1][0]] === sc[i] ? groups[groups.length - 1].push(i) : groups.push([i]));
   const meets = (a, b) => !card[a].some(c => card[b].includes(c));
-  return { board, live, H, card, unseen: unseen.length, groups, meets };
+  return { board, hands, live, H, card, unseen: unseen.length, groups, meets };
 }
 
 /**
