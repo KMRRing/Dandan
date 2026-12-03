@@ -1,0 +1,8 @@
+{
+  "id": "ld-3i1",
+  "script": "ld-selfplay.mjs",
+  "args": "{shard} {shards} {out} 96 20261320 a=3 b=3 blueprint=uniform passes=30 top=0",
+  "shards": 16,
+  "timeoutMin": 180,
+  "purpose": "Liar's Dice 3v3 blueprint (Fable 3 Dec 13:35Z: a net trained for 3v3, then one rung against the sized bot), iteration 1 as 5×5's: 1,536 rounds of the engine against itself, uniform blueprint, full width, depth 2, 30 passes, each decision written as the policy net's data. ~5 s a round on one core here, so ~2 core-hours. Trains 3v3-p1 (ld_policy.py)."
+}
