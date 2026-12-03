@@ -13,6 +13,9 @@ ap = argparse.ArgumentParser(); ap.add_argument("data", nargs="+"); ap.add_argum
 ap.add_argument("--h", default="512,512"); ap.add_argument("--epochs", type=int, default=200); ap.add_argument("--lr", type=float, default=1e-3)
 ap.add_argument("--batch", type=int, default=64)
 ap.add_argument("--frac", type=float, default=1.0, help="train on this share of the training spots (the data curve)")
+ap.add_argument("--arch", default="flat", choices=["flat", "perhand"], help="flat: one MLP over everything; perhand: a context "
+                "from board, pot and both ranges, then one small net shared by every hand (its cards, its range weights, the context)")
+ap.add_argument("--ctx", type=int, default=256)
 a = ap.parse_args(); random.seed(1); np.random.seed(1); torch.manual_seed(1)
 
 STACK, BB, N = 10000, 100, 1326
@@ -56,12 +59,29 @@ class Net(nn.Module):
         e = 0.5 * (r * v).sum(1, keepdim=True)                       # the zero-sum violation, taken off both seats
         return v - e
 
+class PerHand(nn.Module):
+    """Fable 3 Dec 00:15Z: weights shared across hands, so 1,326 hands teach one small net. Context c from the spot; each
+    hand's value for both seats from its own two cards (52 multi-hot), its weight in each range, and c."""
+    def __init__(self, ctx, hid):
+        super().__init__()
+        self.ctx = nn.Sequential(nn.Linear(52 + 2 + 2 * N, hid), nn.PReLU(), nn.Linear(hid, ctx), nn.PReLU())
+        self.hand = nn.Sequential(nn.Linear(52 + 2 + ctx, hid), nn.PReLU(), nn.Linear(hid, hid), nn.PReLU(), nn.Linear(hid, 2))
+        cards = torch.zeros(N, 52)
+        for k, (i, j) in enumerate(HANDS): cards[k, i] = cards[k, j] = 1
+        self.register_buffer("cards", cards)
+    def forward(self, x, r):
+        B, c = x.shape[0], self.ctx(x)
+        rr = x[:, 54:].view(B, 2, N).transpose(1, 2)                  # each hand's weight in each range
+        h = torch.cat([self.cards.expand(B, N, 52), rr, c[:, None, :].expand(B, N, c.shape[1])], 2)
+        v = self.hand(h).transpose(1, 2).reshape(B, 2 * N)
+        return v - 0.5 * (r * v).sum(1, keepdim=True)
+
 hx, hy, hr, hm, hp = tensors(rows[:cut])
 dims = [52 + 2 + 2 * N] + [int(h) for h in a.h.split(",")] + [2 * N]
-net = Net(dims); opt = torch.optim.Adam(net.parameters(), lr=a.lr); sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, a.epochs)
+net = Net(dims) if a.arch == "flat" else PerHand(a.ctx, int(a.h.split(",")[0])); opt = torch.optim.Adam(net.parameters(), lr=a.lr); sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, a.epochs)
 train = rows[cut:][: max(1, round(len(rows[cut:]) * a.frac))]
 zero = ((hy.abs() * hm).sum() / hm.sum()).item(), ((hy.abs() * hm * hp[:, None] / BB).sum() / hm.sum()).item()
-print(f"hd_river_net: {len(rows)} spots, {len(train)} to train (x24 suit permutations), {cut} held out; net {dims}; "
+print(f"hd_river_net: {len(rows)} spots, {len(train)} to train (x24 suit permutations), {cut} held out; {a.arch} net, {sum(p.numel() for p in net.parameters()):,} weights; "
       f"predicting zero would be off by {zero[0]:.4f} pot ({zero[1]:.3f} bb) on the held-out spots", flush=True)
 
 def err(x, y, r, m, p):
@@ -87,6 +107,6 @@ h = err(hx, hy, hr, hm, hp)
 print(json.dumps({"spots": len(rows), "trained": len(train), "heldOut": cut, "heldOutPot": round(h[0], 5), "heldOutBB": round(h[1], 4), "zeroPot": round(zero[0], 5), "zeroBB": round(zero[1], 4)}))
 if a.out:
     packed = lambda t: base64.b64encode(t.detach().flatten().numpy().astype("<f4").tobytes()).decode()
-    layers = [m for m in net.body if isinstance(m, nn.Linear)]
+    layers = [m for m in net.modules() if isinstance(m, nn.Linear)]
     json.dump({"kind": "hd-river", "dims": dims, "layers": [{"w": packed(l.weight), "b": packed(l.bias), "in": l.in_features, "out": l.out_features} for l in layers],
-               "prelu": [m.weight.item() for m in net.body if isinstance(m, nn.PReLU)], "heldOut": h}, open(a.out, "w"))
+               "arch": a.arch, "prelu": [m.weight.item() for m in net.modules() if isinstance(m, nn.PReLU)], "heldOut": h}, open(a.out, "w"))
