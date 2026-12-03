@@ -9,6 +9,7 @@ on:
       b: { description: "Dice of seat 1", required: true, default: "1" }
       iterations: { description: "CFR+ passes", required: true, default: "1000" }
       bot: { description: "Codex bot level to measure (hard, medium, easy; empty: none)", required: false, default: "hard" }
+      play: { description: "yes: only play the equilibrium exactly (ld-small-play.mjs: self-play and against the bot, with frequencies); nothing kept", required: false, default: "" }
 permissions:
   contents: write
 jobs:
@@ -19,19 +20,26 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
+      - name: Play
+        if: ${{ inputs.play }}
+        run: node --max-old-space-size=6000 lab/liars/ld-small-play.mjs "${{ inputs.a }}" "${{ inputs.b }}" "${{ inputs.iterations }}" ${{ inputs.bot && format('--bot {0}', inputs.bot) || '' }} | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Solve
+        if: ${{ !inputs.play }}
         run: |
           mkdir -p lab/liars/solved
           node --max-old-space-size=6000 lab/liars/ld-small.mjs "${{ inputs.a }}" "${{ inputs.b }}" "${{ inputs.iterations }}" ${{ inputs.bot && format('--bot {0}', inputs.bot) || '' }} --out "lab/liars/solved/${{ inputs.a }}v${{ inputs.b }}.json" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Compress a large solution
+        if: ${{ !inputs.play }}
         run: |
           # GitHub refuses files over 100 MB (2v1's was 111 MB as JSON, 29 Nov): over 50 MB it is kept gzipped
           f="lab/liars/solved/${{ inputs.a }}v${{ inputs.b }}.json"
           if [ "$(stat -c %s "$f")" -gt 50000000 ]; then gzip -9 -f "$f"; fi
           ls -l lab/liars/solved
       - uses: actions/upload-artifact@v4
+        if: ${{ !inputs.play }}
         with: { name: "ld-solved-${{ inputs.a }}v${{ inputs.b }}", path: "lab/liars/solved/${{ inputs.a }}v${{ inputs.b }}.json*" }
       - name: Commit
+        if: ${{ !inputs.play }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
