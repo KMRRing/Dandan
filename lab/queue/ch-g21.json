@@ -1,0 +1,8 @@
+{
+  "id": "ch-g21",
+  "script": "ch-selfplay.mjs",
+  "args": "{shard} {shards} {out} 600 20261305 net=lab/chess/nets/g21.json sims=960 cap=300 keep=16 noise=0.4",
+  "shards": 64,
+  "timeoutMin": 450,
+  "purpose": "Chess, generation 21's self-play by g21 at 960 simulations: 38,400 games, noise 0.4, root values recorded. Used only if g21 passes both gates (at 960); stays at 960 unless Fable moves self-play to 1,600 (ch-sims20: 1,600 beat 960 by +161 Elo)."
+}
