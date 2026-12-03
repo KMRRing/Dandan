@@ -1,0 +1,8 @@
+{
+  "id": "ld-3i3",
+  "script": "ld-selfplay.mjs",
+  "args": "{shard} {shards} {out} 96 20261353 a=3 b=3 blueprint=lab/liars/nets/3v3-p2.json passes=30 top=8",
+  "shards": 16,
+  "timeoutMin": 180,
+  "purpose": "Liar's Dice 3v3 blueprint, iteration 3: 1,536 rounds over 3v3-p2 (trained on ld-3i2), top 8, depth 2, 30 passes. Trains 3v3-p3."
+}
