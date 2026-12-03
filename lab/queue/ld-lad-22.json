@@ -1,0 +1,8 @@
+{
+  "id": "ld-lad-22",
+  "script": "ld-match.mjs",
+  "args": "{shard} {shards} {out} 4 20261311 a=2 b=2 level=hard blueprint=lab/liars/nets/5v5-p4.json passes=30 top=8",
+  "shards": 25,
+  "timeoutMin": 120,
+  "purpose": "Liar's Dice size ladder (Fable 3 Dec 06:15Z, (A)): the engine (p4, top 8, depth 2, 30 passes; the gate setup) against Codex's boast-bot Hard at 2v2, 100 paired rounds, to find the smallest size where the engine clearly loses (−2 SE). Read with ld-match-sum.mjs."
+}
