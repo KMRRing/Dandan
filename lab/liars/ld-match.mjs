@@ -9,7 +9,7 @@
 // scored against the real engine. Each round also records its own estimate at its first decision (est), a loose bound.
 // level=lbr2 (Fable 2 Dec 14:05Z, if lbr can't beat Hard): the same full-width p4 look-ahead, then its best `rerank` moves
 // (8) re-valued with the engine's real re-solve of its next move (at `lpasses`, 10) and p4 after that.
-// usage: node lab/liars/ld-match.mjs <shard> <shards> <out> <pairs> <first seed> [a=5] [b=5] [level=hard|self] [blueprint=uniform] [passes=30] [top=0]
+// usage: node lab/liars/ld-match.mjs <shard> <shards> <out> <pairs> <first seed> [a=5] [b=5] [level=hard|self|lbr|lbr2|xq net=<exploiter>] [blueprint=uniform] [passes=30] [top=0]
 import fs from "node:fs";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -83,6 +83,9 @@ function exploit2(n, h, ranges, strategy, next) {
   if (est === null) est = bestQ / tot;
   return best;
 }
+// level=xq (Fable 3 Dec 10:25Z): a trained exploiter (ld-xq.mjs, net=<file>) against the real engine, reading the engine's
+// range from its public moves as gate 3's exploiters do
+const xq = level === "xq" ? (await import("./ld-xq.mjs")).exploiterFrom(JSON.parse(fs.readFileSync(opt("net"), "utf8")), player.H) : null;
 const engineScore = (leaf, cups, engineSeat) => {
   const held = tableCount(cups, leaf.bid, OPTS) >= leaf.bid.n, loser = held ? leaf.challenger : leaf.bid.s;
   return loser === engineSeat ? -leaf.stake : leaf.stake;
@@ -95,7 +98,7 @@ for (let p = 0; p < Number(pairs); p++) {
   for (const engineSeat of [0, 1]) {
     est = null;
     const t0 = Date.now(), botRng = seeded(mix(Number(seed0) + 1, Number(shard) * 1000 + p));   // the bot's dice-free randomness, the same in both rounds
-    const { steps, leaf } = player.round(rng, starter, null, { cups: deal, choose: (n, _s, h, cups, ranges, next) => (n.who === engineSeat || level === "self" ? null : level === "lbr" ? exploit(n, h, ranges) : level === "lbr2" ? exploit2(n, h, ranges, _s, next) : botAt(n, cups, n.who, starter, botRng)) });
+    const { steps, leaf } = player.round(rng, starter, null, { cups: deal, choose: (n, _s, h, cups, ranges, next) => (n.who === engineSeat || level === "self" ? null : level === "lbr" ? exploit(n, h, ranges) : level === "lbr2" ? exploit2(n, h, ranges, _s, next) : xq ? xq(n, h, ranges[1 - n.who], starter) : botAt(n, cups, n.who, starter, botRng)) });
     rounds.push({ engineSeat, score: engineScore(leaf, deal, engineSeat), moves: steps.map(s => (s.outside ? `bot:${s.act}` : s.act)).join(" "), who: steps.map(s => s.who).join(""), s: Math.round((Date.now() - t0) / 1000), ...(level.startsWith("lbr") ? { est: est === null ? null : +est.toFixed(4) } : {}) });
   }
   fs.appendFileSync(out, JSON.stringify({ pair: `${shard}.${p}`, deal: deal.map(d => d.join("")), starter, rounds, mean: (rounds[0].score + rounds[1].score) / 2 }) + "\n");

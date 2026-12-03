@@ -51,6 +51,24 @@ export function blueprintTable(j, H) {
   };
 }
 
+/** A saved exploiter as a player: at node `n` (opened by `starter`), holding hand index `h`, against the other seat's range
+ *  `theirs` (its strategy's posterior from the public moves), the greedy move's index. */
+export function exploiterFrom(j, H) {
+  const floats = v => Float64Array.from(new Float32Array(Uint8Array.from(Buffer.from(v, "base64")).buffer));
+  const layers = j.layers.map(l => ({ n: l.n, k: l.k, w: floats(l.w), b: floats(l.b) })), V = viewer(H, j.bids);
+  if (layers[0].k !== V.size) throw new Error(`exploiter takes ${layers[0].k} inputs; this size gives ${V.size}`);
+  const q = x => layers.reduce((h, l, li) => {
+    const y = new Float64Array(l.n);
+    for (let o = 0; o < l.n; o++) { let s = l.b[o]; for (let i = 0; i < l.k; i++) s += l.w[o * l.k + i] * h[i]; y[o] = li < layers.length - 1 && s < 0 ? 0 : s; }
+    return y;
+  }, x);
+  return (n, h, theirs, starter) => {
+    const said = n.hist.trim().split(" ").filter(x => BID.test(x)).map((k, i) => [V.index(k), (starter + i) % 2]);
+    const out = q(V.features(said, n.who, n.afterPi, starter, h, theirs)), l = n.acts.map(y => j.actions.indexOf(y));
+    return l.reduce((bi, y, kk) => (out[y] > out[l[bi]] ? kk : bi), 0);
+  };
+}
+
 if (import.meta.url === `file://${process.argv[1]}`) {
   const [a, b] = process.argv.slice(2, 4).map(Number), H = [hands(a), hands(b)];
   const opt = (k, d) => { const x = process.argv.find(y => y.startsWith(`${k}=`)); return x ? x.slice(k.length + 1) : d; };
