@@ -19,13 +19,15 @@ if (!process.execArgv.some(x => x.startsWith("--max-old-space-size"))) {      //
   process.exit(r.status ?? 1);
 }
 const { makePlayer } = await import("./ld-round.mjs");
-const { botMove } = await import("./codex/boast-bot.js");
 const { roll, tableCount } = await import("./codex/boast-rules.js");
 const { OPTS } = await import("./ld-small.mjs");
 const { seeded, mix } = await import("../../seats.js");
 
 const [shard, , out, pairs, seed0] = process.argv.slice(2), opt = (k, d) => { const x = process.argv.find(y => y.startsWith(`${k}=`)); return x ? x.slice(k.length + 1) : d; };
 const a = Number(opt("a", 5)), b = Number(opt("b", 5)), level = opt("level", "hard");
+// Codex's own bot plays 5×5 only (it rolls five dice a cup and bids up to 10); smaller games take the lab's sized copy, the
+// one ld-small.mjs's exact reads use (3 Dec: below 5×5 the five-dice bot bid past the table's dice and the rounds threw)
+const { botMove } = await import(a === 5 && b === 5 ? "./codex/boast-bot.js" : "./ld-bot.js");
 const player = makePlayer({ a, b, blueprint: opt("blueprint", "uniform"), passes: Number(opt("passes", 30)), top: Number(opt("top", 0)) });
 const bidKey = x => `${x.n}${x.z ? "z" : "w"}${x.f}`, BID = /^(\d+)([zw])(\d)$/;
 
