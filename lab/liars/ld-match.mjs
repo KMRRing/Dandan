@@ -86,6 +86,21 @@ function exploit2(n, h, ranges, strategy, next) {
 // level=xq (Fable 3 Dec 10:25Z): a trained exploiter (ld-xq.mjs, net=<file>) against the real engine, reading the engine's
 // range from its public moves as gate 3's exploiters do
 const xq = level === "xq" ? (await import("./ld-xq.mjs")).exploiterFrom(JSON.parse(fs.readFileSync(opt("net"), "utf8")), player.H) : null;
+// what the engine believes at each of its decisions (Fable 3 Dec 22:35Z): the chance the bid on the table is true, from its
+// own cup and the other seat's range as the re-solve holds it; null before any bid. Compared with how often it is true.
+const beliefOf = (n, cups, ranges) => {
+  const last = n.hist.trim().split(" ").filter(k => /^\d+[zw]\d$/.test(k)).pop();
+  if (!last) return null;
+  const [, c, z, f] = /^(\d+)([zw])(\d)$/.exec(last), bid = { n: +c, f: +f, z: z === "z" || f === "1" }, me = n.who, Hs = player.H[1 - me];
+  let all = 0, held = 0;
+  Hs.forEach((h, i) => {
+    const w = ranges[1 - me][i] * h.p;
+    if (!w) return;
+    const table = me === 0 ? [cups[0], h.dice] : [h.dice, cups[1]];
+    all += w; if (tableCount(table, bid, OPTS) >= bid.n) held += w;
+  });
+  return all > 0 ? +(held / all).toFixed(3) : null;
+};
 const engineScore = (leaf, cups, engineSeat) => {
   const held = tableCount(cups, leaf.bid, OPTS) >= leaf.bid.n, loser = held ? leaf.challenger : leaf.bid.s;
   return loser === engineSeat ? -leaf.stake : leaf.stake;
@@ -104,8 +119,9 @@ try {
     for (const engineSeat of [0, 1]) {
       est = null;
       const t0 = Date.now(), botRng = seeded(mix(Number(seed0) + 1, Number(shard) * 1000 + p));   // the bot's dice-free randomness, the same in both rounds
-      const { steps, leaf } = player.round(rng, starter, null, { cups: deal, choose: (n, _s, h, cups, ranges, next) => (n.who === engineSeat || level === "self" ? null : level === "lbr" ? exploit(n, h, ranges) : level === "lbr2" ? exploit2(n, h, ranges, _s, next) : xq ? xq(n, h, ranges[1 - n.who], starter) : botAt(n, cups, n.who, starter, botRng)) });
-      rounds.push({ engineSeat, score: engineScore(leaf, deal, engineSeat), moves: steps.map(s => (s.outside ? `bot:${s.act}` : s.act)).join(" "), who: steps.map(s => s.who).join(""), s: Math.round((Date.now() - t0) / 1000), ...(level.startsWith("lbr") ? { est: est === null ? null : +est.toFixed(4) } : {}) });
+      const bel = [];
+      const { steps, leaf } = player.round(rng, starter, null, { cups: deal, choose: (n, _s, h, cups, ranges, next) => (n.who === engineSeat || level === "self" ? (n.who === engineSeat && bel.push(beliefOf(n, cups, ranges)), null) : level === "lbr" ? exploit(n, h, ranges) : level === "lbr2" ? exploit2(n, h, ranges, _s, next) : xq ? xq(n, h, ranges[1 - n.who], starter) : botAt(n, cups, n.who, starter, botRng)) });
+      rounds.push({ engineSeat, score: engineScore(leaf, deal, engineSeat), moves: steps.map(s => (s.outside ? `bot:${s.act}` : s.act)).join(" "), who: steps.map(s => s.who).join(""), bel, s: Math.round((Date.now() - t0) / 1000), ...(level.startsWith("lbr") ? { est: est === null ? null : +est.toFixed(4) } : {}) });
     }
     fs.appendFileSync(out, JSON.stringify({ pair: `${shard}.${p}`, of: Number(pairs), deal: deal.map(d => d.join("")), starter, rounds, mean: (rounds[0].score + rounds[1].score) / 2 }) + "\n");
   }

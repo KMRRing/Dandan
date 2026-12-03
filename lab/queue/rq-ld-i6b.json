@@ -1,0 +1,8 @@
+{
+  "id": "rq-ld-i6b",
+  "script": "requeue.mjs",
+  "args": "{shard} {shards} {out} ld-i6b",
+  "shards": 1,
+  "timeoutMin": 20,
+  "purpose": "Requeue ld-i6b's shard 7, lost to dandan-lab-x8bb5-23's failed git fetch (3 Dec): makes the twin ld-i6b-r with only the lost shard to play."
+}

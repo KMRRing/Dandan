@@ -21,6 +21,7 @@ const BID = /^(\d+)([zw])(\d)$/, bidOf = k => { const [, n, z, f] = BID.exec(k);
 const bin = x => (x <= -2 ? "≤-2" : x >= 3 ? "≥+3" : (x > 0 ? "+" : "") + x);
 const ORDER = ["≤-2", "-1", "0", "+1", "+2", "≥+3"];
 
+const belief = {};
 const pairs = (await Promise.all(args[0].split(",").map(linesOf))).flat().filter(p => !p.error && p.rounds);
 const total = pairs.reduce((s, p) => s + p.rounds.length, 0), table = {};
 const add = (group, key, score, held) => {
@@ -40,6 +41,11 @@ for (const p of pairs) for (const r of p.rounds) {
   add("who called, how", `${call.bot ? "Hard" : "engine"} ${how}`, r.score, held);
   if (!bids[0].bot) add("the engine's opening bid, by excess", bin(Math.round(bidOf(bids[0].m).n - dice * (bidOf(bids[0].m).z ? 1 / 6 : 1 / 3))), r.score, null);
   add("round length (bids)", bids.length >= 7 ? "≥7" : String(bids.length), r.score, null);
+  // the engine's belief at its call (ld-match's bel, one entry a decision of the engine's, 3 Dec on)
+  if (r.bel && !call.bot) {
+    const mine = toks.slice(0, ci + 1).filter(t => !t.bot).length - 1, b = r.bel[mine];
+    if (typeof b === "number") { const c = (belief[`${bin(excess)} ${how.slice(0, 1)}`] ||= { n: 0, b: 0, held: 0 }); c.n++; c.b += b; c.held += held ? 1 : 0; }
+  }
 }
 console.log(`ld-split ${args[0]}: ${pairs.length} pairs, ${total} rounds; engine ${(pairs.reduce((s, p) => s + p.rounds.reduce((a, r) => a + r.score, 0), 0) / total).toFixed(3)} stakes a round`);
 for (const [group, t] of Object.entries(table)) {
@@ -48,5 +54,12 @@ for (const [group, t] of Object.entries(table)) {
   for (const k of keys) {
     const c = t[k], heldPart = c.called ? `, bid true ${(100 * c.held / c.called).toFixed(0)}%` : "";
     console.log(`    ${k.padEnd(16)} ${String(c.n).padStart(5)} rounds (${(100 * c.n / total).toFixed(1).padStart(4)}%)  engine ${(c.sum / total >= 0 ? "+" : "") + (c.sum / total).toFixed(3)} a round overall, ${(c.sum / c.n >= 0 ? "+" : "") + (c.sum / c.n).toFixed(2)} each${heldPart}`);
+  }
+}
+if (Object.keys(belief).length) {
+  console.log("  the engine's calls: its belief that the bid was true, against how often it was");
+  for (const k of Object.keys(belief).sort((x, y) => ORDER.indexOf(x.split(" ")[0]) - ORDER.indexOf(y.split(" ")[0]) || x.localeCompare(y))) {
+    const c = belief[k];
+    console.log(`    ${k.padEnd(8)} ${String(c.n).padStart(5)} calls  believed true ${(100 * c.b / c.n).toFixed(0).padStart(3)}%  was true ${(100 * c.held / c.n).toFixed(0).padStart(3)}%`);
   }
 }
