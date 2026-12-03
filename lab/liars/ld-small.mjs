@@ -55,15 +55,20 @@ export function tree(a, b, starter) {
   return { root, count, cap };
 }
 
-/** Seat 0's payoff at a leaf for each pair of hands: the loser pays the stake. */
+/** Seat 0's payoff at a leaf for each pair of hands: the loser pays the stake. Leaves that differ only in their history
+ *  share one table (2v1's tree has ~10⁶ nodes: a table each ran out of memory, 30 Nov). */
+const leafTables = new WeakMap();
 function leafValues(leaf, H) {
-  if (leaf.U) return leaf.U;
+  if (!leafTables.has(H)) leafTables.set(H, new Map());
+  const memo = leafTables.get(H), key = `${bidKey(leaf.bid)}|${leaf.bid.s}|${leaf.challenger}|${leaf.stake}`;
+  if (memo.has(key)) return memo.get(key);
   const U = H[0].map(h0 => H[1].map(h1 => {
     const held = tableCount([h0.dice, h1.dice], leaf.bid, OPTS) >= leaf.bid.n;
     const loser = held ? leaf.challenger : leaf.bid.s;
     return loser === 0 ? -leaf.stake : leaf.stake;
   }));
-  return (leaf.U = U);
+  memo.set(key, U);
+  return U;
 }
 
 /** A strategy as a table: for each node, each hand of the seat to move, the chance of each action. */
@@ -75,14 +80,15 @@ export function solver(T, H) {
   const nodes = [];
   const index = node => { if (node.leaf) return; nodes.push(node); node.kids.forEach(index); };
   index(T.root);
-  for (const n of nodes) {
-    R.set(n, H[n.who].map(() => new Float64Array(n.acts.length)));
-    S.set(n, H[n.who].map(() => new Float64Array(n.acts.length)));
+  for (const n of nodes) {                                 // one flat array a node, hand-major: a typed array per hand ran out of memory at 2v1
+    R.set(n, new Float64Array(H[n.who].length * n.acts.length));
+    S.set(n, new Float64Array(H[n.who].length * n.acts.length));
   }
-  const now = (n, h) => {
-    const r = R.get(n)[h], tot = r.reduce((s, x) => s + x, 0);
+  const share = (row, n, h) => {
+    const A = n.acts.length, r = row.subarray(h * A, h * A + A), tot = r.reduce((s, x) => s + x, 0);
     return tot > 0 ? Array.from(r, x => x / tot) : uniform(n);
   };
+  const now = (n, h) => share(R.get(n), n, h);
   // the walk: reach[seat][hand] in, counterfactual values out (seat 0's for its hands, seat 1's for its hands)
   const walk = (n, reach, t) => {
     if (n.leaf) {
@@ -102,15 +108,16 @@ export function solver(T, H) {
       v[other].forEach((x, h) => { vOther[h] += x; });
     });
     const Rn = R.get(n), Sn = S.get(n);
-    for (let h = 0; h < H[me].length; h++) for (let ai = 0; ai < n.acts.length; ai++) {
-      Rn[h][ai] = Math.max(0, Rn[h][ai] + kidMe[ai][h] - vMe[h]);
-      Sn[h][ai] += t * reach[me][h] * sig[h][ai];
+    const A = n.acts.length;
+    for (let h = 0; h < H[me].length; h++) for (let ai = 0; ai < A; ai++) {
+      Rn[h * A + ai] = Math.max(0, Rn[h * A + ai] + kidMe[ai][h] - vMe[h]);
+      Sn[h * A + ai] += t * reach[me][h] * sig[h][ai];
     }
     const out = [null, null];
     out[me] = vMe; out[other] = vOther;
     return out;
   };
-  const avg = (n, h) => { const s = S.get(n)[h], tot = s.reduce((a, x) => a + x, 0); return tot > 0 ? Array.from(s, x => x / tot) : uniform(n); };
+  const avg = (n, h) => share(S.get(n), n, h);
   return { step: t => walk(T.root, [H[0].map(() => 1), H[1].map(() => 1)], t), avg };
 }
 
