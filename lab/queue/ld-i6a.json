@@ -1,0 +1,8 @@
+{
+  "id": "ld-i6a",
+  "script": "ld-selfplay.mjs",
+  "args": "{shard} {shards} {out} 24 20261350 a=5 b=5 blueprint=lab/liars/nets/5v5-p4.json passes=30 top=8",
+  "shards": 16,
+  "timeoutMin": 720,
+  "purpose": "Liar's Dice 5x5, blueprint candidates (Fable 3 Dec 18:30Z: the leak is the blueprint's; bare p4 -0.208 against Hard, exploiter +0.335 against it): tranche a of two: plain self-play over p4. 384 rounds, top 8, depth 2, 30 passes; rows carry the bidding so far (hx). ld-i6a+b train the history-aware candidate (ld_policy --history); ld-i6x with them trains the NFSP candidate. Each is screened bare against Hard (2,000 pairs) and by a fresh exploiter before any gate. ~21 core-hours."
+}
