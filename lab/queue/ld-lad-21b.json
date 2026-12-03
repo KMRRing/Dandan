@@ -1,0 +1,8 @@
+{
+  "id": "ld-lad-21b",
+  "script": "ld-match.mjs",
+  "args": "{shard} {shards} {out} 4 20261315 a=2 b=1 level=hard blueprint=lab/liars/nets/2v1-p11.json passes=30 top=8",
+  "shards": 25,
+  "timeoutMin": 120,
+  "purpose": "Liar's Dice size ladder, the calibration redone with 2v1's own net (3 Dec 10:15Z: ld-lad-* ran 5v5-p4 at smaller sizes, whose inputs were misaligned, so they're void): the engine over 2v1-p11 against Hard at 2v1, 100 pairs; the exact read (ld-gate vs=hard, depth 2, full width) is -0.0017. Read with ld-match-sum.mjs."
+}
