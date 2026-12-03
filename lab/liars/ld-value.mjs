@@ -39,6 +39,17 @@ export function inputOf(n, ranges, H, bids) {
   return x;
 }
 
+/** The bids said so far, by whom, seen from the seat to move: the active indices of a 2×bids multi-hot (first block the
+ *  mover's own bids, second the other seat's). Bids alternate, so the last was the other seat's, or the mover's own when it
+ *  answers a 劈 (Fable 3 Dec 18:30Z: the blueprint gets the bidding back). */
+export function historyOf(n, bids) {
+  const said = n.hist.trim().split(" ").filter(k => k && k !== "pi"), lastMine = !!n.afterPi;
+  return said.map((k, i) => {
+    const mine = ((said.length - 1 - i) % 2 === 0) === lastMine;
+    return (mine ? 0 : bids.length) + bids.indexOf(k);
+  });
+}
+
 /** Counterfactual values as expected values per hand: divided by the chance mass of the other seat's range. */
 export const mass = (H, s, r) => H[s].reduce((a, h, i) => a + h.p * r[i], 0);
 

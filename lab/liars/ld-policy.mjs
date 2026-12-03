@@ -8,7 +8,7 @@
 import fs from "node:fs";
 import { pathToFileURL } from "node:url";
 import { hands, tree, continualStrategy, modicum } from "./ld-engine.mjs";
-import { bidIndex, inputOf, continuationNet } from "./ld-value.mjs";
+import { bidIndex, inputOf, historyOf, continuationNet } from "./ld-value.mjs";
 import { seeded } from "../../seats.js";
 
 /** The fixed action list: the bids in bidIndex()'s order, then 开 and 劈, and the bidder's answers to 劈 (take, 反劈). */
@@ -25,7 +25,7 @@ export function policyNet(j, H, bids) {
   const layers = j.layers.map(l => ({ ...l, w: floats(l.w), b: floats(l.b) })), acts = actionList(bids);
   // a net is for one size: its input carries both seats' hands (3 Dec: 5v5-p4 run at 2v1 read its inputs misaligned and
   // lost 1.4 stakes a round to Hard without complaint)
-  const want = bids.length + 2 + H[0].length + H[1].length;
+  const history = j.history === true, want = bids.length + 2 + H[0].length + H[1].length + (history ? 2 * bids.length : 0);
   if (layers[0].k !== want) throw new Error(`policy net takes ${layers[0].k} inputs; a ${H[0][0].dice.length}v${H[1][0].dice.length} state has ${want}: a net is for the size it was trained at`);
   const forward = x => layers.reduce((h, l, li) => {
     const y = new Float64Array(l.n);
@@ -38,7 +38,9 @@ export function policyNet(j, H, bids) {
   return Object.assign((n, h) => {
     let rows = cache.get(n);
     if (!rows) {
-      const y = forward(inputOf(n, H.map(hs => hs.map(() => 1)), H, bids)), K = acts.length, idx = n.acts.map(a => acts.indexOf(a));
+      const x = inputOf(n, H.map(hs => hs.map(() => 1)), H, bids);
+      if (history) { const hx = new Array(2 * bids.length).fill(0); for (const i of historyOf(n, bids)) hx[i] = 1; x.push(...hx); }
+      const y = forward(x), K = acts.length, idx = n.acts.map(a => acts.indexOf(a));
       rows = H[n.who].map((_, hh) => {
         const z = idx.map(i => y[hh * K + i]), top = Math.max(...z), e = z.map(v => Math.exp(v - top)), t = e.reduce((a, v) => a + v, 0);
         return e.map(v => v / t);
@@ -46,7 +48,8 @@ export function policyNet(j, H, bids) {
       cache.set(n, rows);
     }
     return rows[h];
-  }, { markov: true });                                // it sees only the public state (exactContinuations keys on it)
+  }, { markov: !history, history });                  // without history it sees only the last bid (exactContinuations keys on it);
+                                                       // with it, continuations can't be shared across histories (bare play only, 3 Dec)
 }
 
 if (!!process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href && process.argv[2] === "data") {      // run as a program, not imported

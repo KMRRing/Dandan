@@ -1,7 +1,7 @@
 // The trained exploiter at Codex's size (Fable 3 Dec 10:25Z): ld-exploit.mjs's Q-net learner, trained against a blueprint
 // net alone (no re-solving), then saved for ld-match.mjs's level=xq to play against the real engine. A blueprint's input
 // is the last bid, who moves and whether 劈 is pending (its ranges are uniform), so its whole strategy is one table of
-// ~400 rows, read once from the net: millions of rounds then cost no net time on its side.
+// ~400 rows, read once from the net (a history-aware net's grows with the histories met): millions of rounds then cost no net time on its side.
 // The exploiter sees the public bids in full (who said which; the Markov input cost ~0.01 at 2v1), its own hand, and the
 // blueprint's range implied by the blueprint's moves; never the blueprint's dice. Its score against the blueprint is read
 // on paired deals (the same dice with the seats swapped).
@@ -45,7 +45,8 @@ export function viewer(H, bids) {
 export function blueprintTable(j, H) {
   const net = policyNet(j, H, j.bids), rows = new Map();
   return n => {
-    const last = n.hist.trim().split(" ").filter(x => BID.test(x)).pop() || "", key = `${last}|${n.who}|${n.afterPi ? 1 : 0}`;
+    // a history-aware net (3 Dec) depends on every bid, so its rows are keyed by the whole history
+    const last = n.hist.trim().split(" ").filter(x => BID.test(x)).pop() || "", key = `${j.history ? n.hist : last}|${n.who}|${n.afterPi ? 1 : 0}`;
     if (!rows.has(key)) rows.set(key, H[n.who].map((_, h) => net(n, h)));
     return rows.get(key);
   };
