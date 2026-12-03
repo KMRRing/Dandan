@@ -75,7 +75,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const rounds = Number(opt("rounds", 2e6)), checks = Number(opt("checks", 8)), lr = Number(opt("lr", 1e-3)), Bt = Number(opt("batch", 256));
   const rng = seeded(Number(opt("seed", 1))), t0 = Date.now(), min = () => ((Date.now() - t0) / 60000).toFixed(0);
   const j = JSON.parse(fs.readFileSync(opt("blueprint"), "utf8")), bids = j.bids, acts = actionList(bids), V = viewer(H, bids);
-  const trees = [lazyTree(a, b, 0), lazyTree(a, b, 1)], blue = blueprintTable(j, H);
+  const blue = blueprintTable(j, H);
   const net = qNet([V.size, Number(opt("h", 256)), Number(opt("h", 256)), acts.length], rng);
   const pick = ps => { let u = rng(), i = 0; for (; i < ps.length - 1; i++) { u -= ps[i]; if (u < 0) break; } return i; };
   const pickHand = s => pick(H[s].map(h => h.p));
@@ -85,7 +85,9 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   };
   /** One round with the exploiter in `seat`: ε-greedy (ε 0 to play greedy); returns its result and its decisions. */
   const round = (k, seat, hand, eps) => {
-    let n = trees[k].root, theirs = H[1 - seat].map(() => 1);
+    // a fresh lazy tree each round: one kept for the run holds every node it ever opened (the first run died of it at
+    // ~300k rounds, 3 Dec)
+    let n = lazyTree(a, b, k).root, theirs = H[1 - seat].map(() => 1);
     const said = [], mine = [];
     while (!n.leaf) {
       let ai;
