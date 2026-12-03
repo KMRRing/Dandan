@@ -1,0 +1,8 @@
+{
+  "id": "ch-r21-arasan2-1600",
+  "script": "ch-match.mjs",
+  "args": "{shard} {shards} {out} 10 20261309 a=lab/chess/nets/g21.json b=arasan:2 sims=1600 open=6 cap=600",
+  "shards": 32,
+  "timeoutMin": 450,
+  "purpose": "Chess, the Arasan bridge to 1,600 (Fable 3 Dec 04:15Z): g21 at 1,600 simulations against Arasan level 2 on the same terms as ch-r21-arasan2 (g21 at 960: 0.840), so the rating ladder carries on at 1,600."
+}
