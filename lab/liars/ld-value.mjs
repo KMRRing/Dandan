@@ -74,7 +74,7 @@ export function continuationNet(j, H, bids) {
   return me => (n, c, r) => one.withInput(continuationInput(n, r, H, bids, c, me), r);
 }
 
-const programRun = import.meta.url === pathToFileURL(process.argv[1]).href, arg = (k, d) => Number((process.argv.find(x => x.startsWith(`${k}=`)) || `=${d}`).split("=")[1]);
+const programRun = !!process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href, arg = (k, d) => Number((process.argv.find(x => x.startsWith(`${k}=`)) || `=${d}`).split("=")[1]);
 if (programRun && process.argv[2] === "cdata") {
   const [, , , a, b, out, policy] = process.argv, H = [hands(+a), hands(+b)], trees = [tree(+a, +b, 0), tree(+a, +b, 1)], bids = bidIndex(trees);
   const pj = JSON.parse(fs.readFileSync(policy, "utf8")), blue = policyNet(pj, H, pj.bids), rng = seeded(arg("seed", 1)), every = arg("every", 200);

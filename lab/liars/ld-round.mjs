@@ -53,7 +53,7 @@ export function makePlayer({ a, b, blueprint = "uniform", passes = 30, top = 0 }
   };
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (!!process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const { seeded } = await import("../../seats.js");
   const [a, b, rounds] = process.argv.slice(2, 5).map(Number), opt = (k, d) => { const x = process.argv.find(y => y.startsWith(`${k}=`)); return x ? x.slice(k.length + 1) : d; };
   const player = makePlayer({ a, b, blueprint: opt("blueprint", "uniform"), passes: Number(opt("passes", 30)), top: Number(opt("top", 0)) }), rng = seeded(Number(opt("seed", 1)));

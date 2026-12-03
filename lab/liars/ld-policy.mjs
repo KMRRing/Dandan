@@ -23,6 +23,10 @@ const floats = v => {
 /** A blueprint from a net file ({ actions, layers }): (node, hand) → the node's action probabilities. */
 export function policyNet(j, H, bids) {
   const layers = j.layers.map(l => ({ ...l, w: floats(l.w), b: floats(l.b) })), acts = actionList(bids);
+  // a net is for one size: its input carries both seats' hands (3 Dec: 5v5-p4 run at 2v1 read its inputs misaligned and
+  // lost 1.4 stakes a round to Hard without complaint)
+  const want = bids.length + 2 + H[0].length + H[1].length;
+  if (layers[0].k !== want) throw new Error(`policy net takes ${layers[0].k} inputs; a ${H[0][0].dice.length}v${H[1][0].dice.length} state has ${want}: a net is for the size it was trained at`);
   const forward = x => layers.reduce((h, l, li) => {
     const y = new Float64Array(l.n);
     for (let o = 0; o < l.n; o++) { let s = l.b[o]; for (let i = 0; i < l.k; i++) s += l.w[o * l.k + i] * h[i]; y[o] = li < layers.length - 1 && s < 0 ? 0 : s; }
@@ -45,7 +49,7 @@ export function policyNet(j, H, bids) {
   }, { markov: true });                                // it sees only the public state (exactContinuations keys on it)
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1]).href && process.argv[2] === "data") {      // run as a program, not imported
+if (!!process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href && process.argv[2] === "data") {      // run as a program, not imported
   const [, , , a, b, out] = process.argv, arg = (k, d) => Number((process.argv.find(x => x.startsWith(`${k}=`)) || `=${d}`).split("=")[1]);
   const file = k => (process.argv.find(x => x.startsWith(`${k}=`)) || "").slice(k.length + 1), json = f => JSON.parse(fs.readFileSync(f, "utf8"));
   const H = [hands(+a), hands(+b)], trees = [tree(+a, +b, 0), tree(+a, +b, 1)], bids = bidIndex(trees), acts = actionList(bids);
