@@ -1,0 +1,8 @@
+{
+  "id": "ld-xq1-eng",
+  "script": "ld-match.mjs",
+  "args": "{shard} {shards} {out} 2 20261266 a=5 b=5 level=xq net=lab/liars/nets/5v5-xq1.json blueprint=lab/liars/nets/5v5-p4.json passes=30 top=8",
+  "shards": 52,
+  "timeoutMin": 180,
+  "purpose": "Liar's Dice, the trained exploiter against the real engine (Fable 3 Dec 10:25Z, step 3): 5v5-xq1 (1.5M rounds against p4's blueprint alone, +0.335 against it) plays the engine (p4, top 8, depth 2, 30 passes), 104 paired rounds on tranche a's seed (Hard -0.319 there, lbr -0.158, lbr2 -0.245). Deals now come from their own stream, so every pair's dice are fixed by the seed. Read with ld-match-sum.mjs."
+}
