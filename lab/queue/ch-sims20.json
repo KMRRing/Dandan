@@ -1,0 +1,8 @@
+{
+  "id": "ch-sims20",
+  "script": "ch-match.mjs",
+  "args": "{shard} {shards} {out} 13 20261285 a=lab/chess/nets/g20.json b=lab/chess/nets/g20.json sims=1600 bsims=960 open=6 cap=300",
+  "shards": 64,
+  "timeoutMin": 540,
+  "purpose": "Chess, simulations read 2 (Fable 3 Dec 00:15Z: g17-g20 gain in self-play while the Arasan rating is flat, as g10-g13 did before 960): g20 at 1,600 simulations against itself at 960, 832 pairs; report Elo and time a move. Self-play stays at 960 until it reads."
+}
