@@ -1,0 +1,8 @@
+{
+  "id": "ld-3rung",
+  "script": "ld-match.mjs",
+  "args": "{shard} {shards} {out} 4 20261355 a=3 b=3 level=hard blueprint=lab/liars/nets/3v3-p2.json passes=30 top=8",
+  "shards": 25,
+  "timeoutMin": 120,
+  "purpose": "Liar's Dice 3v3 rung (Fable 3 Dec 13:35Z and 20:35Z): the engine over 3v3-p2 (the best 3v3 blueprint bare against the sized Hard: -0.085 ± 0.030; p3 -0.122, so the loop has levelled), top 8, depth 2, 30 passes, against the lab's sized Hard, 100 pairs. Compare with p2 bare, as p4's engine (-0.246) with p4 bare (-0.208) at 5x5. Read with ld-match-sum.mjs and ld-split.mjs."
+}
