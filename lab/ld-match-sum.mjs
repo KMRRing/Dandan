@@ -11,7 +11,8 @@ async function linesOf(id) {
   return out;
 }
 for (const id of args[0].split(",")) {
-  const ps = await linesOf(id), xs = ps.map(p => p.mean), n = xs.length, m = xs.reduce((a, b) => a + b, 0) / Math.max(1, n);
+  // a shard that threw leaves one error line and no pairs (ld-match.mjs, 3 Dec): counted and shown, never scored
+  const all = await linesOf(id), failed = all.filter(p => p.error), ps = all.filter(p => !p.error), xs = ps.map(p => p.mean), n = xs.length, m = xs.reduce((a, b) => a + b, 0) / Math.max(1, n);
   const sd = Math.sqrt(xs.reduce((a, x) => a + (x - m) ** 2, 0) / Math.max(1, n - 1)), se = sd / Math.sqrt(Math.max(1, n));
   const stakes = {}; for (const p of ps) for (const r of p.rounds) stakes[Math.abs(r.score)] = (stakes[Math.abs(r.score)] || 0) + 1;
   const secs = ps.flatMap(p => p.rounds.map(r => r.s)), mean = secs.reduce((a, b) => a + b, 0) / Math.max(1, secs.length);
@@ -19,4 +20,8 @@ for (const id of args[0].split(",")) {
   const ests = ps.flatMap(p => p.rounds.map(r => r.est)).filter(x => typeof x === "number");
   const est = ests.length ? `; the exploiter's own p4 estimate (a loose bound) ${(-ests.reduce((a, b) => a + b, 0) / ests.length).toFixed(3)} for the engine` : "";
   console.log(`${id}: ${n} pairs, engine ${m >= 0 ? "+" : ""}${m.toFixed(3)} ± ${se.toFixed(3)} stakes a round (${(m / Math.max(se, 1e-9)).toFixed(1)} SE); a pair's spread ${sd.toFixed(3)}, so 2 SE at 0.1 needs ${Math.ceil((2 * sd / 0.1) ** 2)} pairs; rounds by stake ${JSON.stringify(stakes)}; ${mean.toFixed(0)} s a round${est}`);
+  // a shard cut off without a throw (killed, timed out) leaves fewer pairs than it was asked for
+  const byShard = {}; for (const q of ps) if (q.of) (byShard[q.pair.split(".")[0]] ||= { n: 0, of: q.of }).n++;
+  for (const [sh, c] of Object.entries(byShard)) if (c.n < c.of) console.log(`  shard ${sh} SHORT: ${c.n} of ${c.of} pairs (kept)`);
+  for (const f of failed) console.log(`  shard ${f.shard} FAILED after ${f.pairsDone} of ${f.pairsAsked} pairs, kept none: ${f.error.split("\n")[0]}`);
 }

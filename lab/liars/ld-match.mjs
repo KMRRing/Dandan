@@ -93,13 +93,22 @@ const engineScore = (leaf, cups, engineSeat) => {
 
 fs.writeFileSync(out, "");
 const rng = seeded(mix(Number(seed0), Number(shard)));
-for (let p = 0; p < Number(pairs); p++) {
-  const deal = [roll(rng, OPTS).slice(0, a), roll(rng, OPTS).slice(0, b)], starter = p % 2, rounds = [];
-  for (const engineSeat of [0, 1]) {
-    est = null;
-    const t0 = Date.now(), botRng = seeded(mix(Number(seed0) + 1, Number(shard) * 1000 + p));   // the bot's dice-free randomness, the same in both rounds
-    const { steps, leaf } = player.round(rng, starter, null, { cups: deal, choose: (n, _s, h, cups, ranges, next) => (n.who === engineSeat || level === "self" ? null : level === "lbr" ? exploit(n, h, ranges) : level === "lbr2" ? exploit2(n, h, ranges, _s, next) : xq ? xq(n, h, ranges[1 - n.who], starter) : botAt(n, cups, n.who, starter, botRng)) });
-    rounds.push({ engineSeat, score: engineScore(leaf, deal, engineSeat), moves: steps.map(s => (s.outside ? `bot:${s.act}` : s.act)).join(" "), who: steps.map(s => s.who).join(""), s: Math.round((Date.now() - t0) / 1000), ...(level.startsWith("lbr") ? { est: est === null ? null : +est.toFixed(4) } : {}) });
+// a shard that throws keeps no pairs, only the error (Fable 3 Dec 13:35Z): the worker records any exit as done, and a
+// part file with fewer pairs than asked was read as a whole shard
+let p = 0;
+try {
+  for (; p < Number(pairs); p++) {
+    const deal = [roll(rng, OPTS).slice(0, a), roll(rng, OPTS).slice(0, b)], starter = p % 2, rounds = [];
+    for (const engineSeat of [0, 1]) {
+      est = null;
+      const t0 = Date.now(), botRng = seeded(mix(Number(seed0) + 1, Number(shard) * 1000 + p));   // the bot's dice-free randomness, the same in both rounds
+      const { steps, leaf } = player.round(rng, starter, null, { cups: deal, choose: (n, _s, h, cups, ranges, next) => (n.who === engineSeat || level === "self" ? null : level === "lbr" ? exploit(n, h, ranges) : level === "lbr2" ? exploit2(n, h, ranges, _s, next) : xq ? xq(n, h, ranges[1 - n.who], starter) : botAt(n, cups, n.who, starter, botRng)) });
+      rounds.push({ engineSeat, score: engineScore(leaf, deal, engineSeat), moves: steps.map(s => (s.outside ? `bot:${s.act}` : s.act)).join(" "), who: steps.map(s => s.who).join(""), s: Math.round((Date.now() - t0) / 1000), ...(level.startsWith("lbr") ? { est: est === null ? null : +est.toFixed(4) } : {}) });
+    }
+    fs.appendFileSync(out, JSON.stringify({ pair: `${shard}.${p}`, of: Number(pairs), deal: deal.map(d => d.join("")), starter, rounds, mean: (rounds[0].score + rounds[1].score) / 2 }) + "\n");
   }
-  fs.appendFileSync(out, JSON.stringify({ pair: `${shard}.${p}`, deal: deal.map(d => d.join("")), starter, rounds, mean: (rounds[0].score + rounds[1].score) / 2 }) + "\n");
+} catch (e) {
+  fs.writeFileSync(out, JSON.stringify({ error: String(e && e.stack || e).slice(0, 2000), shard: Number(shard), pairsAsked: Number(pairs), pairsDone: p }) + "\n");
+  console.error(e);
+  process.exit(1);
 }
