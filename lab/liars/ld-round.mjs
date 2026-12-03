@@ -18,13 +18,16 @@ import { buildSubgame, resolve } from "./ld-resolve.mjs";
  *  outside opponent: the engine still re-solves that seat's turn, for both seats' ranges and the protected values; it also
  *  gets the public ranges). `continuation(n)` is the blueprint's own payoff matrix from n on, both seats on it (seat 0's
  *  value, hands i x j): the look-ahead of gate 3's exploiter (Fable 2 Dec 08:00Z). */
-export function makePlayer({ a, b, blueprint = "uniform", passes = 30, top = 0 }) {
+export function makePlayer({ a, b, blueprint = "uniform", passes = 30, top = 0, bare = false }) {
   const H = [hands(a), hands(b)];
   const blue = blueprint === "uniform" ? Object.assign(n => n.acts.map(() => 1 / n.acts.length), { markov: true }) : (j => policyNet(j, H, j.bids))(JSON.parse(fs.readFileSync(blueprint, "utf8")));
   const memo = [0, 1].map(() => Object.fromEntries(Object.keys(BIASES).map(k => [k, new Map()])));
   const keyOf = dice => [...dice].sort((x, y) => x - y).join(""), index = H.map(hs => new Map(hs.map((h, i) => [keyOf(h.dice), i])));
   const pick = (rng, p) => { let x = rng(), i = 0; for (; i < p.length - 1 && (x -= p[i]) > 0; i++); return i; };
   const plain = new Map();
+  // bare: the blueprint plays as it stands, no re-solving (Fable 3 Dec 16:30Z: is the 5×5 leak the blueprint's or the
+  // re-solve's?); the ranges still follow its strategy, so an exploiter at the table reads them as usual
+  const decide = bare ? n => ({ strategy: H[n.who].map((_, h) => blue(n, h)), next: [] }) : (n, ranges, protect) => resolve(buildSubgame(n, H, blue, memo[n.who], { top }), H, ranges, protect, passes);
   return {
     H,
     continuation: n => payoffMatrix(n, H, blue, 0, BIASES.blueprint, plain, blue.markov === true),
@@ -35,7 +38,7 @@ export function makePlayer({ a, b, blueprint = "uniform", passes = 30, top = 0 }
       let n = T.root, ranges = H.map(hs => hs.map(() => 1)), protect = null;
       const steps = [];
       while (!n.leaf) {
-        const t = Date.now(), { strategy, next } = resolve(buildSubgame(n, H, blue, memo[n.who], { top }), H, ranges, protect, passes);
+        const t = Date.now(), { strategy, next } = decide(n, ranges, protect);
         onDecision?.(n, ranges, strategy);
         const theirs = choose?.(n, strategy, hand[n.who], cups, ranges, next), act = theirs ?? pick(rng, strategy[hand[n.who]]);
         steps.push({ act: n.acts[act], who: n.who, width: n.acts.length, ms: Date.now() - t, ...(theirs !== undefined && theirs !== null ? { outside: true } : {}) });
@@ -45,7 +48,7 @@ export function makePlayer({ a, b, blueprint = "uniform", passes = 30, top = 0 }
           // a move the engine gave no weight with any hand (an outside player's): it can't place them, so back to the prior
           return r.some(x => x > 0) ? r : rs.map(() => 1);
         });
-        protect = next[act];
+        protect = next[act] ?? null;
         n = n.kids[act];
       }
       return { steps, leaf: n, cups };

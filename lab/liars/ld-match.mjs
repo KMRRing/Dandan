@@ -9,7 +9,7 @@
 // scored against the real engine. Each round also records its own estimate at its first decision (est), a loose bound.
 // level=lbr2 (Fable 2 Dec 14:05Z, if lbr can't beat Hard): the same full-width p4 look-ahead, then its best `rerank` moves
 // (8) re-valued with the engine's real re-solve of its next move (at `lpasses`, 10) and p4 after that.
-// usage: node lab/liars/ld-match.mjs <shard> <shards> <out> <pairs> <first seed> [a=5] [b=5] [level=hard|self|lbr|lbr2|xq net=<exploiter>] [blueprint=uniform] [passes=30] [top=0]
+// usage: node lab/liars/ld-match.mjs <shard> <shards> <out> <pairs> <first seed> [a=5] [b=5] [level=hard|self|lbr|lbr2|xq net=<exploiter>] [blueprint=uniform] [passes=30] [top=0] [bare=1: the blueprint alone, no re-solve]
 import fs from "node:fs";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -28,7 +28,7 @@ const a = Number(opt("a", 5)), b = Number(opt("b", 5)), level = opt("level", "ha
 // Codex's own bot plays 5×5 only (it rolls five dice a cup and bids up to 10); smaller games take the lab's sized copy, the
 // one ld-small.mjs's exact reads use (3 Dec: below 5×5 the five-dice bot bid past the table's dice and the rounds threw)
 const { botMove } = await import(a === 5 && b === 5 ? "./codex/boast-bot.js" : "./ld-bot.js");
-const player = makePlayer({ a, b, blueprint: opt("blueprint", "uniform"), passes: Number(opt("passes", 30)), top: Number(opt("top", 0)) });
+const player = makePlayer({ a, b, blueprint: opt("blueprint", "uniform"), passes: Number(opt("passes", 30)), top: Number(opt("top", 0)), bare: opt("bare", "") === "1" });
 const bidKey = x => `${x.n}${x.z ? "z" : "w"}${x.f}`, BID = /^(\d+)([zw])(\d)$/;
 
 /** Codex's bot's move at a node of the lab's tree: its state rebuilt from the node's history, its move as the node's action. */
@@ -92,13 +92,15 @@ const engineScore = (leaf, cups, engineSeat) => {
 };
 
 fs.writeFileSync(out, "");
-const rng = seeded(mix(Number(seed0), Number(shard)));
+// deals from their own stream (3 Dec): drawn from the play's stream, every pair after a shard's first depended on how the
+// earlier rounds were played, so two levels on one seed shared only each shard's first deal
+const dealRng = seeded(mix(Number(seed0), Number(shard))), rng = seeded(mix(Number(seed0) + 7, Number(shard)));
 // a shard that throws keeps no pairs, only the error (Fable 3 Dec 13:35Z): the worker records any exit as done, and a
 // part file with fewer pairs than asked was read as a whole shard
 let p = 0;
 try {
   for (; p < Number(pairs); p++) {
-    const deal = [roll(rng, OPTS).slice(0, a), roll(rng, OPTS).slice(0, b)], starter = p % 2, rounds = [];
+    const deal = [roll(dealRng, OPTS).slice(0, a), roll(dealRng, OPTS).slice(0, b)], starter = p % 2, rounds = [];
     for (const engineSeat of [0, 1]) {
       est = null;
       const t0 = Date.now(), botRng = seeded(mix(Number(seed0) + 1, Number(shard) * 1000 + p));   // the bot's dice-free randomness, the same in both rounds
