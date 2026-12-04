@@ -7,7 +7,7 @@
 // Small games are read exactly: the engine (continual re-solving with this frontier, no blueprint) against the best
 // response, beside the old engine's and the equilibrium's. The first check is 1v1/2v1, before 3v3 spends real compute.
 //
-// usage: node lab/liars/ld-rebel.mjs <a> <b> <dir> [iterations=4] [rounds=2000] [passes=30] [depth=2] [explore=0.25]
+// usage: node lab/liars/ld-rebel.mjs <a> <b> <dir> [iterations=4] [rounds=2000] [passes=100] [depth=2] [explore=0.25]
 //        [h=128,128] [epochs=200] [window=1] [exact=1] [seed=1]
 import fs from "node:fs";
 import { execFileSync } from "node:child_process";
@@ -16,18 +16,31 @@ import { bestResponse } from "./ld-small.mjs";
 import { bidIndex, inputOf, mass, valueNet } from "./ld-value.mjs";
 import { seeded } from "../../seats.js";
 
-/** A frontier from a value net, or zero values before the first net. */
-export const frontierOf = (j, H, bids) => (j ? valueNet(j, H, bids) : () => [H[0].map(() => 0), H[1].map(() => 0)]);
+// Ranges floored with ε of uniform before the net sees them or a solve makes its targets (Fable 4 Dec 04:50Z, b2): a hand off
+// the path otherwise has no defined value at a cut, and the root's regrets need exactly those (ld-cut-check.mjs: the root's
+// exploitability falls 0.026 → 0.003 at 1v1; ld-cut-continual.mjs: continual 0.0078 at 100 passes against Modicum's 0.016).
+export const floored = (r, eps) => { const mx = Math.max(...r, 1e-300); return r.map(x => (1 - eps) * x / mx + eps); };
+
+/** A frontier from a value net asked at floored ranges, its values rescaled to the true opponent mass; zero before a net. */
+export function frontierOf(j, H, bids, eps = 1e-3) {
+  if (!j) return () => [H[0].map(() => 0), H[1].map(() => 0)];
+  const net = valueNet(j, H, bids);
+  return (n, reach) => {
+    const fl = reach.map(r => floored(r, eps)), v = net(n, fl);
+    return [0, 1].map(s => { const k = mass(H, 1 - s, reach[1 - s]) / (mass(H, 1 - s, fl[1 - s]) || 1); return v[s].map(x => x * k); });
+  };
+}
 
 /** Self-play over public belief states: `rounds` rounds from alternating starters; returns rows {x, y} for ld_value.py. */
-export function selfPlay(a, b, H, bids, frontier, { rounds, passes, depth, explore, rng }) {
+export function selfPlay(a, b, H, bids, frontier, { rounds, passes, depth, explore, rng, eps = 1e-3 }) {
   const rows = [];
   for (let r = 0; r < rounds; r++) {
     let n = lazyTree(a, b, r % 2).root, ranges = [H[0].map(() => 1), H[1].map(() => 1)];
     while (!n.leaf) {
-      const { strategy, values } = solveSubgame(n, H, ranges, { iters: passes, depth, frontier });
-      const y = [0, 1].flatMap(s => { const m = mass(H, 1 - s, ranges[1 - s]) || 1; return values[s].map(v => +(v / m).toFixed(5)); });
-      rows.push({ x: inputOf(n, ranges, H, bids).map(v => +v.toFixed(5)), y });
+      // the solve and its targets at floored ranges, so every hand's value is defined; moves and beliefs follow the true ones
+      const fl = ranges.map(r => floored(r, eps)), { strategy, values } = solveSubgame(n, H, fl, { iters: passes, depth, frontier });
+      const y = [0, 1].flatMap(s => { const m = mass(H, 1 - s, fl[1 - s]) || 1; return values[s].map(v => +(v / m).toFixed(5)); });
+      rows.push({ x: inputOf(n, fl, H, bids).map(v => +v.toFixed(5)), y });
       const me = n.who, w = H[me].map((h, i) => h.p * ranges[me][i]), t = w.reduce((s, x) => s + x, 0);
       const marginal = n.acts.map((_, ai) => w.reduce((s, x, i) => s + x * strategy[i][ai], 0) / t);
       const ps = rng() < explore ? n.acts.map(() => 1 / n.acts.length) : marginal;
@@ -56,7 +69,7 @@ export function exploitability(a, b, H, frontier, { passes, depth }) {
 if (import.meta.url === `file://${process.argv[1]}`) {
   const [a, b] = process.argv.slice(2, 4).map(Number), dir = process.argv[4];
   const opt = (k, d) => { const x = process.argv.find(y => y.startsWith(`${k}=`)); return x ? x.slice(k.length + 1) : d; };
-  const iterations = Number(opt("iterations", 4)), rounds = Number(opt("rounds", 2000)), passes = Number(opt("passes", 30)), depth = Number(opt("depth", 2));
+  const iterations = Number(opt("iterations", 4)), rounds = Number(opt("rounds", 2000)), passes = Number(opt("passes", 100)), depth = Number(opt("depth", 2));
   const explore = Number(opt("explore", 0.25)), exact = opt("exact", "1") === "1", rng = seeded(Number(opt("seed", 1))), t0 = Date.now();
   const min = () => ((Date.now() - t0) / 60000).toFixed(1), H = [hands(a), hands(b)], bids = bidIndex([tree(a, b, 0), tree(a, b, 1)]);
   fs.mkdirSync(dir, { recursive: true });
