@@ -1,0 +1,40 @@
+// Can the value net fit exact targets? (Fable 4 Dec 14:50Z) Public belief states are reached as self-play reaches them (the
+// full game's CFR solution, moves drawn from its strategy over the mover's range, a share of moves at random), each
+// labelled with exact per-hand values from a full solve of its subgame at floored ranges (ld-rebel.mjs's convention), and
+// the same net trained on them (ld_value.py). If held-out error reaches ~0.005 the net is capable and ReBeL's loop targets
+// are the problem; if not, the net is.
+// usage: node lab/liars/ld-value-fit.mjs <a> <b> <dir> [states=2000] [solve=200] [explore=0.25] [h=128,128] [epochs=300] [seed=1]
+import fs from "node:fs";
+import { execFileSync } from "node:child_process";
+import { hands, tree, lazyTree, solveSubgame } from "./ld-engine.mjs";
+import { solver } from "./ld-small.mjs";
+import { bidIndex, inputOf, mass } from "./ld-value.mjs";
+import { floored } from "./ld-rebel.mjs";
+import { seeded } from "../../seats.js";
+
+const [a, b] = process.argv.slice(2, 4).map(Number), dir = process.argv[4];
+const opt = (k, d) => { const x = process.argv.find(y => y.startsWith(`${k}=`)); return x ? x.slice(k.length + 1) : d; };
+const H = [hands(a), hands(b)], trees = [tree(a, b, 0), tree(a, b, 1)], bids = bidIndex(trees), rng = seeded(Number(opt("seed", 1)));
+const states = Number(opt("states", 2000)), iters = Number(opt("solve", 200)), explore = Number(opt("explore", 0.25)), eps = 1e-3, t0 = Date.now();
+const full = trees.map(T => { const s = solver(T, H); for (let t = 1; t <= 1000; t++) s.step(t); return s; });
+fs.mkdirSync(dir, { recursive: true });
+const rows = [];
+while (rows.length < states) {
+  const k = rows.length % 2, T = trees[k];
+  let n = T.root, ranges = [H[0].map(() => 1), H[1].map(() => 1)];
+  while (!n.leaf && rows.length < states) {
+    const fl = ranges.map(r => floored(r, eps)), { values } = solveSubgame(n, H, fl, { iters });
+    rows.push({ x: inputOf(n, fl, H, bids).map(v => +v.toFixed(5)), y: [0, 1].flatMap(s => { const m = mass(H, 1 - s, fl[1 - s]) || 1; return values[s].map(v => +(v / m).toFixed(5)); }) });
+    const me = n.who, sig = H[me].map((_, h) => full[k].avg(n, h)), w = H[me].map((x, i) => x.p * ranges[me][i]), tot = w.reduce((s, x) => s + x, 0);
+    const ps = rng() < explore ? n.acts.map(() => 1 / n.acts.length) : n.acts.map((_, ai) => w.reduce((s, x, i) => s + x * sig[i][ai], 0) / tot);
+    let u = rng(), ai = 0; for (; ai < ps.length - 1; ai++) { u -= ps[ai]; if (u < 0) break; }
+    const nr = ranges[me].map((x, i) => x * sig[i][ai]);
+    if (!nr.some(x => x > 1e-12)) break;
+    const mx = Math.max(...nr); ranges = [...ranges]; ranges[me] = nr.map(x => x / mx); n = n.kids[ai];
+  }
+}
+const data = `${dir}/fit.jsonl`;
+fs.writeFileSync(data, JSON.stringify({ bids }) + "\n" + rows.map(r => JSON.stringify(r)).join("\n") + "\n");
+console.log(`ld-value-fit ${a}v${b}: ${rows.length} states labelled exactly (${iters}-pass solves) in ${((Date.now() - t0) / 60000).toFixed(1)} min`);
+const log = execFileSync("python3", [new URL("./ld_value.py", import.meta.url).pathname, data, "--out", `${dir}/fit-net.json`, "--h", opt("h", "128,128"), "--epochs", opt("epochs", "300")], { encoding: "utf8" });
+console.log(log.trim().split("\n").filter(l => /epoch/.test(l)).slice(-3).join("\n"));
