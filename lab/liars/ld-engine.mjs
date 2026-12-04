@@ -70,7 +70,11 @@ export function solveSubgame(root, H, ranges, { iters = 100, depth = Infinity, f
     if (!R.has(n)) { R.set(n, H[n.who].map(() => new Float64Array(n.acts.length))); S.set(n, H[n.who].map(() => new Float64Array(n.acts.length))); }
     return [R.get(n), S.get(n)];
   };
-  const now = (n, h) => { const r = tables(n)[0][h], t = r.reduce((s, x) => s + x, 0); return t > 0 ? Array.from(r, x => x / t) : uniform(n); };
+  // regret matching on the positive parts (CFR+ keeps regrets ≥ 0; linear CFR's can be negative)
+  const now = (n, h) => { const r = tables(n)[0][h], t = r.reduce((s, x) => s + Math.max(0, x), 0); return t > 0 ? Array.from(r, x => Math.max(0, x) / t) : uniform(n); };
+  // sampled play draws one pass's own strategy, so passes run linear CFR (regrets weighted by t, never floored; ReBeL's
+  // choice): a CFR+ pass's floored regrets sit at zero once a hand's choice settles and then play uniform (4 Dec, 1.80 at 1v1)
+  const linear = !!sample;
   const avg = (n, h) => { const s = tables(n)[1][h], t = s.reduce((a, x) => a + x, 0); return t > 0 ? Array.from(s, x => x / t) : uniform(n); };
   const walk = (n, reach, d, t, pick) => {
     if (n.leaf) return leafCfv(n, H, reach);
@@ -98,7 +102,7 @@ export function solveSubgame(root, H, ranges, { iters = 100, depth = Infinity, f
       const [Rn, Sn] = tables(n);
       for (let h = 0; h < H[me].length; h++) for (let ai = 0; ai < n.acts.length; ai++) {
         if (!kids[ai]) continue;
-        Rn[h][ai] = Math.max(0, Rn[h][ai] + kids[ai][h] - vMe[h]);
+        Rn[h][ai] = linear ? Rn[h][ai] + t * (kids[ai][h] - vMe[h]) : Math.max(0, Rn[h][ai] + kids[ai][h] - vMe[h]);
         Sn[h][ai] += t * reach[me][h] * sig[h][ai];
       }
     }
@@ -118,7 +122,7 @@ export function solveSubgame(root, H, ranges, { iters = 100, depth = Infinity, f
   // the drawn pass's whole strategy is kept, so the values carried to the next decision (protect) come from the strategy
   // actually played, not the average (4 Dec: carried from the average, a mixture of eight draw sets read 1.73 at 1v1)
   let drawn = null, snap = null;
-  const snapNow = (n, h) => { const r = snap.get(n)?.[h]; if (!r) return uniform(n); const t = r.reduce((s, x) => s + x, 0); return t > 0 ? Array.from(r, x => x / t) : uniform(n); };
+  const snapNow = (n, h) => { const r = snap.get(n)?.[h]; if (!r) return uniform(n); const t = r.reduce((s, x) => s + Math.max(0, x), 0); return t > 0 ? Array.from(r, x => Math.max(0, x) / t) : uniform(n); };
   for (let t = 1; t <= iters; t++) {
     if (t === at) { snap = new Map([...R].map(([n, rows]) => [n, rows.map(r => Float64Array.from(r))])); drawn = H[me].map((_, h) => snapNow(root, h)); }
     if (!G) { walk(root, ranges, 0, t, now); continue; }
