@@ -6,7 +6,7 @@ Zero-sum as DeepStack did it, in the output layer: half the range-weighted sum o
 so r0.v0 + r1.v1 = 0 exactly. Suit symmetry: a spot with its suits permuted is the same spot under the rules (no human
 knowledge), so each training spot is seen under a random one of the 24 permutations each epoch.
 usage: python3 lab/holdem/hd_river_net.py <data.jsonl> [...] [--out net.json] [--h 512,512] [--epochs 200] [--lr 1e-3]"""
-import argparse, base64, itertools, json, random
+import argparse, base64, hashlib, itertools, json, os, random
 import numpy as np, torch, torch.nn as nn
 
 ap = argparse.ArgumentParser(); ap.add_argument("data", nargs="+"); ap.add_argument("--out", default="")
@@ -16,6 +16,10 @@ ap.add_argument("--frac", type=float, default=1.0, help="train on this share of 
 ap.add_argument("--arch", default="flat", choices=["flat", "perhand"], help="flat: one MLP over everything; perhand: a context "
                 "from board, pot and both ranges, then one small net shared by every hand (its cards, its range weights, the context)")
 ap.add_argument("--ctx", type=int, default=256)
+ap.add_argument("--held", type=int, default=0, help="hold out every spot whose board and pot hash to 0 mod this (Fable 4 Dec "
+                "16:50Z: one fixed held-out set, the same across runs, never trained on); 0: a random 10%%")
+ap.add_argument("--train-jobs", default="", help="comma list: train only on spots from these jobs' files (named <job>-part-…); "
+                "held-out spots come from every file, so runs on less data are read on the same set")
 ap.add_argument("--rank", action="store_true", help="add each hand's showdown rank on the board (records' rank, hd-ranks.mjs; "
                 "Korbi 4 Dec) to the input: flat, as 1,326 more inputs; perhand, as one more input a hand")
 a = ap.parse_args(); random.seed(1); np.random.seed(1); torch.manual_seed(1)
@@ -30,8 +34,16 @@ for p in itertools.permutations(range(4)):
     hand = np.array([INDEX[tuple(sorted((card[i], card[j])))] for i, j in HANDS])
     PERMS.append((card, hand))
 
-rows = [json.loads(l) for f in a.data for l in open(f) if l.startswith("{")]
-random.shuffle(rows); cut = max(1, len(rows) // 10)
+rows = [dict(json.loads(l), _file=os.path.basename(f)) for f in a.data for l in open(f) if l.startswith("{")]
+random.shuffle(rows)
+if a.held:
+    fixed = lambda r: int(hashlib.md5(f"{r['board']}|{r['pot']}".encode()).hexdigest(), 16) % a.held == 0
+    jobs = [j for j in a.train_jobs.split(",") if j]
+    held = [r for r in rows if fixed(r)]
+    rest = [r for r in rows if not fixed(r) and (not jobs or any(r["_file"].startswith(j + "-") for j in jobs))]
+    rows = held + rest; cut = len(held)
+else:
+    cut = max(1, len(rows) // 10)
 
 def tensors(rs, perm=None):
     """Inputs, targets (pot-normalised values) and masks (hands the board leaves), under suit permutation `perm`."""
