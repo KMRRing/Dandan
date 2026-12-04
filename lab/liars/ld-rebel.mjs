@@ -7,8 +7,8 @@
 // Small games are read exactly: the engine (continual re-solving with this frontier, no blueprint) against the best
 // response, beside the old engine's and the equilibrium's. The first check is 1v1/2v1, before 3v3 spends real compute.
 //
-// usage: node lab/liars/ld-rebel.mjs <a> <b> <dir> [iterations=4] [rounds=2000] [passes=100] [depth=2] [explore=0.25]
-//        [h=128,128] [epochs=200] [window=1] [exact=1] [seed=1]
+// usage: node lab/liars/ld-rebel.mjs <a> <b> <dir> [iterations=5] [states=4000] [passes=100] [targets=200] [depth=2]
+//        [explore=0.25] [h=128,128] [epochs=1500] [decay=0.5] [exact=1] [seed=1]
 import fs from "node:fs";
 import { execFileSync } from "node:child_process";
 import { hands, tree, lazyTree, solveSubgame, continualStrategy } from "./ld-engine.mjs";
@@ -32,9 +32,9 @@ export function frontierOf(j, H, bids, eps = 1e-3) {
 }
 
 /** Self-play over public belief states: `rounds` rounds from alternating starters; returns rows {x, y} for ld_value.py. */
-export function selfPlay(a, b, H, bids, frontier, { rounds, passes, depth, explore, rng, eps = 1e-3 }) {
+export function selfPlay(a, b, H, bids, frontier, { rounds = Infinity, states = Infinity, passes, depth, explore, rng, eps = 1e-3 }) {
   const rows = [];
-  for (let r = 0; r < rounds; r++) {
+  for (let r = 0; r < rounds && rows.length < states; r++) {
     let n = lazyTree(a, b, r % 2).root, ranges = [H[0].map(() => 1), H[1].map(() => 1)];
     while (!n.leaf) {
       // the solve and its targets at floored ranges, so every hand's value is defined; moves and beliefs follow the true ones
@@ -69,25 +69,28 @@ export function exploitability(a, b, H, frontier, { passes, depth }) {
 if (import.meta.url === `file://${process.argv[1]}`) {
   const [a, b] = process.argv.slice(2, 4).map(Number), dir = process.argv[4];
   const opt = (k, d) => { const x = process.argv.find(y => y.startsWith(`${k}=`)); return x ? x.slice(k.length + 1) : d; };
-  const iterations = Number(opt("iterations", 4)), rounds = Number(opt("rounds", 2000)), passes = Number(opt("passes", 100)), depth = Number(opt("depth", 2));
+  // the loop's fixes (Fable 4 Dec 22:55Z; a net fits exact labels to 0.0055, so the bootstrapped targets were the limit):
+  // ≥ 4,000 states an iteration, targets solved at 200 passes, every iteration's states kept with each older iteration
+  // weighted half the next, ~1,500 epochs warm-started from the last net
+  const iterations = Number(opt("iterations", 5)), states = Number(opt("states", 4000)), passes = Number(opt("passes", 100)), depth = Number(opt("depth", 2));
+  const targetPasses = Number(opt("targets", 200)), decay = Number(opt("decay", 0.5));
   const explore = Number(opt("explore", 0.25)), exact = opt("exact", "1") === "1", rng = seeded(Number(opt("seed", 1))), t0 = Date.now();
   const min = () => ((Date.now() - t0) / 60000).toFixed(1), H = [hands(a), hands(b)], bids = bidIndex([tree(a, b, 0), tree(a, b, 1)]);
   fs.mkdirSync(dir, { recursive: true });
   const data = `${dir}/data.jsonl`;
   fs.writeFileSync(data, JSON.stringify({ bids }) + "\n");
   let j = null;
-  const kept = [], window = Number(opt("window", 1));
+  const kept = [];
   for (let it = 0; it <= iterations; it++) {
     const frontier = frontierOf(j, H, bids);
     if (exact) console.log(`ld-rebel ${a}v${b} iteration ${it} (${j ? `net ${it - 1}` : "zero frontier"}): engine exploitability ${exploitability(a, b, H, frontier, { passes, depth }).toFixed(4)} (${min()} min)`);
     if (it === iterations) break;
-    const rows = selfPlay(a, b, H, bids, frontier, { rounds, passes, depth, explore, rng });
-    // targets made with an older net are stale (1v1, 4 Dec: pooled, the held-out error rose 0.03 → 0.11 as nets improved);
-    // window=k keeps the last k iterations' rows
-    kept.push(rows); if (kept.length > window) kept.shift();
-    fs.writeFileSync(data, JSON.stringify({ bids }) + "\n" + kept.flat().map(r => JSON.stringify(r)).join("\n") + "\n");
+    const rows = selfPlay(a, b, H, bids, frontier, { states, passes: targetPasses, depth, explore, rng });
+    kept.push(rows);
+    const weighted = kept.flatMap((rs, k) => rs.map(r => ({ ...r, w: +(decay ** (kept.length - 1 - k)).toFixed(6) })));
+    fs.writeFileSync(data, JSON.stringify({ bids }) + "\n" + weighted.map(r => JSON.stringify(r)).join("\n") + "\n");
     const out = `${dir}/net-${it}.json`;
-    const log = execFileSync("python3", [new URL("./ld_value.py", import.meta.url).pathname, data, "--out", out, "--h", opt("h", "128,128"), "--epochs", opt("epochs", "200")], { encoding: "utf8" });
+    const log = execFileSync("python3", [new URL("./ld_value.py", import.meta.url).pathname, data, "--out", out, "--h", opt("h", "128,128"), "--epochs", opt("epochs", "1500"), ...(j ? ["--init", `${dir}/net-${it - 1}.json`] : [])], { encoding: "utf8" });
     console.log(`  iteration ${it}: ${rows.length} states; ${log.trim().split("\n").filter(l => /epoch/.test(l)).pop()} (${min()} min)`);
     j = JSON.parse(fs.readFileSync(out, "utf8"));
   }
