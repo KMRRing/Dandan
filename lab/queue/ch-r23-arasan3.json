@@ -1,0 +1,8 @@
+{
+  "id": "ch-r23-arasan3",
+  "script": "ch-match.mjs",
+  "args": "{shard} {shards} {out} 10 20261382 a=lab/chess/nets/g23.json b=arasan:3 sims=1600 open=6 cap=600",
+  "shards": 32,
+  "timeoutMin": 450,
+  "purpose": "Chess, the harder yardstick (Fable 4 Dec 10:45Z: Arasan 2 saturates near 0.9): g23 at 1,600 simulations against Arasan level 3 (Casual, 1300), 320 pairs on g1's openings, 600-ply cap; g21 and g23 both, to bridge the ladder from level 2. In the Arasan ≤ 4% share."
+}

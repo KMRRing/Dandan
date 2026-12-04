@@ -1,0 +1,8 @@
+{
+  "id": "hd-river-2",
+  "script": "hd-river-data.mjs",
+  "args": "{shard} {shards} {out} 12 20261383 bar=0.05",
+  "shards": 64,
+  "timeoutMin": 90,
+  "purpose": "Hold'em river training data, second batch (Fable 4 Dec 10:45Z: resume data growth now that the per-hand net with showdown ranks reads 0.275 held-out against the flat net's 0.359): 768 more random river spots, same recipe as hd-river-1 (100 bb, 52 cards, pots 2-100 bb log-uniform, grid 16/8/4/2, DCFR to under 0.05 bb). ~38 core-hours."
+}
