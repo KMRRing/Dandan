@@ -87,3 +87,4 @@ skn-self-08  # 2026-11-25T23:53Z (Fable 23:30Z): Monte zero data retired, retarg
 skn-self-09  # 2026-11-25T23:53Z (Fable 23:30Z): Monte zero data retired, retargeted to the current engine as skp-self; running shards finish and are kept
 skn-self-10  # 2026-11-25T23:53Z (Fable 23:30Z): Monte zero data retired, retargeted to the current engine as skp-self; running shards finish and are kept
 ch-g21  # 3 Dec 05:55Z (Fable 04:15Z): self-play moves to 1,600; replaced by ch-g21s after 2 of 64 shards
+ch-g24  # 4 Dec 17:45Z: g24 failed gate 1 (0.473 vs g23, -19 Elo, -3.6 SE); its self-play is not used
