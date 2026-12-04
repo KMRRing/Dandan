@@ -1,0 +1,81 @@
+// ReBeL (Brown et al. 2020) for Liar's Dice (Fable 4 Dec 00:35Z): the engine's beliefs read bids as coin-flips because its
+// blueprint never saw ranges. Here no blueprint: every decision is a depth-limited CFR+ solve whose cut is valued by a net
+// on the public belief state (the public node and both seats' ranges, ld-value.mjs's valueNet/inputOf), asked afresh at each
+// pass's ranges. Self-play walks public belief states (no dice dealt): at each it solves, writes the root's values per hand
+// as the net's target, and moves by the solve's strategy weighted over the mover's range, the ranges following that
+// strategy and nothing else. Each iteration trains the next net (ld_value.py) on all data so far.
+// Small games are read exactly: the engine (continual re-solving with this frontier, no blueprint) against the best
+// response, beside the old engine's and the equilibrium's. The first check is 1v1/2v1, before 3v3 spends real compute.
+//
+// usage: node lab/liars/ld-rebel.mjs <a> <b> <dir> [iterations=4] [rounds=2000] [passes=30] [depth=2] [explore=0.25]
+//        [h=128,128] [epochs=200] [window=1] [exact=1] [seed=1]
+import fs from "node:fs";
+import { execFileSync } from "node:child_process";
+import { hands, tree, lazyTree, solveSubgame, continualStrategy } from "./ld-engine.mjs";
+import { bestResponse } from "./ld-small.mjs";
+import { bidIndex, inputOf, mass, valueNet } from "./ld-value.mjs";
+import { seeded } from "../../seats.js";
+
+/** A frontier from a value net, or zero values before the first net. */
+export const frontierOf = (j, H, bids) => (j ? valueNet(j, H, bids) : () => [H[0].map(() => 0), H[1].map(() => 0)]);
+
+/** Self-play over public belief states: `rounds` rounds from alternating starters; returns rows {x, y} for ld_value.py. */
+export function selfPlay(a, b, H, bids, frontier, { rounds, passes, depth, explore, rng }) {
+  const rows = [];
+  for (let r = 0; r < rounds; r++) {
+    let n = lazyTree(a, b, r % 2).root, ranges = [H[0].map(() => 1), H[1].map(() => 1)];
+    while (!n.leaf) {
+      const { strategy, values } = solveSubgame(n, H, ranges, { iters: passes, depth, frontier });
+      const y = [0, 1].flatMap(s => { const m = mass(H, 1 - s, ranges[1 - s]) || 1; return values[s].map(v => +(v / m).toFixed(5)); });
+      rows.push({ x: inputOf(n, ranges, H, bids).map(v => +v.toFixed(5)), y });
+      const me = n.who, w = H[me].map((h, i) => h.p * ranges[me][i]), t = w.reduce((s, x) => s + x, 0);
+      const marginal = n.acts.map((_, ai) => w.reduce((s, x, i) => s + x * strategy[i][ai], 0) / t);
+      const ps = rng() < explore ? n.acts.map(() => 1 / n.acts.length) : marginal;
+      let u = rng(), ai = 0;
+      for (; ai < ps.length - 1; ai++) { u -= ps[ai]; if (u < 0) break; }
+      const next = [ranges[0], ranges[1]];
+      next[me] = ranges[me].map((x, i) => x * strategy[i][ai]);
+      if (!next[me].some(x => x > 1e-12)) break;                 // an explored move the mover never makes
+      const mx = Math.max(...next[me]); next[me] = next[me].map(x => x / mx);
+      ranges = next; n = n.kids[ai];
+    }
+  }
+  return rows;
+}
+
+/** The engine over this frontier, exactly: mean exploitability over both starters (best response averaged over seats). */
+export function exploitability(a, b, H, frontier, { passes, depth }) {
+  let e = 0;
+  for (const s of [0, 1]) {
+    const T = tree(a, b, s), sig = continualStrategy(T, H, passes, { depth, frontier }), f = (n, h) => sig(n, h);
+    e += (bestResponse(T, H, 0, f) + bestResponse(T, H, 1, f)) / 2;
+  }
+  return e / 2;
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  const [a, b] = process.argv.slice(2, 4).map(Number), dir = process.argv[4];
+  const opt = (k, d) => { const x = process.argv.find(y => y.startsWith(`${k}=`)); return x ? x.slice(k.length + 1) : d; };
+  const iterations = Number(opt("iterations", 4)), rounds = Number(opt("rounds", 2000)), passes = Number(opt("passes", 30)), depth = Number(opt("depth", 2));
+  const explore = Number(opt("explore", 0.25)), exact = opt("exact", "1") === "1", rng = seeded(Number(opt("seed", 1))), t0 = Date.now();
+  const min = () => ((Date.now() - t0) / 60000).toFixed(1), H = [hands(a), hands(b)], bids = bidIndex([tree(a, b, 0), tree(a, b, 1)]);
+  fs.mkdirSync(dir, { recursive: true });
+  const data = `${dir}/data.jsonl`;
+  fs.writeFileSync(data, JSON.stringify({ bids }) + "\n");
+  let j = null;
+  const kept = [], window = Number(opt("window", 1));
+  for (let it = 0; it <= iterations; it++) {
+    const frontier = frontierOf(j, H, bids);
+    if (exact) console.log(`ld-rebel ${a}v${b} iteration ${it} (${j ? `net ${it - 1}` : "zero frontier"}): engine exploitability ${exploitability(a, b, H, frontier, { passes, depth }).toFixed(4)} (${min()} min)`);
+    if (it === iterations) break;
+    const rows = selfPlay(a, b, H, bids, frontier, { rounds, passes, depth, explore, rng });
+    // targets made with an older net are stale (1v1, 4 Dec: pooled, the held-out error rose 0.03 → 0.11 as nets improved);
+    // window=k keeps the last k iterations' rows
+    kept.push(rows); if (kept.length > window) kept.shift();
+    fs.writeFileSync(data, JSON.stringify({ bids }) + "\n" + kept.flat().map(r => JSON.stringify(r)).join("\n") + "\n");
+    const out = `${dir}/net-${it}.json`;
+    const log = execFileSync("python3", [new URL("./ld_value.py", import.meta.url).pathname, data, "--out", out, "--h", opt("h", "128,128"), "--epochs", opt("epochs", "200")], { encoding: "utf8" });
+    console.log(`  iteration ${it}: ${rows.length} states; ${log.trim().split("\n").filter(l => /epoch/.test(l)).pop()} (${min()} min)`);
+    j = JSON.parse(fs.readFileSync(out, "utf8"));
+  }
+}

@@ -64,7 +64,7 @@ function leafCfv(leaf, H, reach) {
  *  move, and the root's counterfactual values under it (for training a value net); `keep` (a Map) gets every node's.
  *  The average, not a random iteration's strategy (ReBeL's choice): drawn afresh at each decision, independent iterations
  *  are out of step with each other and a best response took 1.3 stakes a round off the result (29 Nov, 1v1). */
-export function solveSubgame(root, H, ranges, { iters = 100, depth = Infinity, frontier = null, keep = null, protect = null, abstract = null }) {
+export function solveSubgame(root, H, ranges, { iters = 100, depth = Infinity, frontier = null, keep = null, protect = null, abstract = null, sample = null }) {
   const R = new Map(), S = new Map();
   const tables = n => {
     if (!R.has(n)) { R.set(n, H[n.who].map(() => new Float64Array(n.acts.length))); S.set(n, H[n.who].map(() => new Float64Array(n.acts.length))); }
@@ -111,7 +111,12 @@ export function solveSubgame(root, H, ranges, { iters = 100, depth = Infinity, f
   // against, and the drift that keeps plain re-solving exploitable is bounded by how good those values were.
   const me = root.who, opp = 1 - me, G = protect && H[opp].map(() => [0, 0]);
   const enter = () => G.map(([e, q]) => (e + q > 0 ? e / (e + q) : 0.5));
+  // sample (an rng): play one pass's strategy at the root, the pass drawn uniformly (ReBeL's safe play, Brown et al. 2020;
+  // retried 4 Dec with value-net cuts, where the average proved unsafe)
+  const at = sample ? 1 + Math.floor(sample() * iters) : 0;
+  let drawn = null;
   for (let t = 1; t <= iters; t++) {
+    if (t === at) drawn = H[me].map((_, h) => now(root, h));
     if (!G) { walk(root, ranges, 0, t, now); continue; }
     const f = enter(), r = [null, null];
     r[me] = ranges[me]; r[opp] = ranges[opp].map((x, j) => x * f[j]);
@@ -124,7 +129,7 @@ export function solveSubgame(root, H, ranges, { iters = 100, depth = Infinity, f
   if (keep) for (const n of R.keys()) keep.set(n, H[n.who].map((_, h) => avg(n, h)));
   // the mover's counterfactual values at each child under the average, against the opponent's true range (the gadget's
   // entering chance is a device of the re-solve, not a move of the opponent's): what the next re-solve protects
-  const strategy = H[me].map((_, h) => avg(root, h));
+  const strategy = drawn ?? H[me].map((_, h) => avg(root, h));
   const next = root.kids.map(k => walk(k, ranges, 1, 0, avg)[me]);
   return { strategy, values: walk(root, ranges, 0, 0, avg), next };
 }
@@ -134,12 +139,12 @@ export function solveSubgame(root, H, ranges, { iters = 100, depth = Infinity, f
  *  protects the opponent's values that the previous one (the opponent's own, a move earlier) left at this node. Ranges stay
  *  unnormalised (products of the engine's own chances), so they and the protected values keep one scale. A cut takes
  *  `frontier`, or `frontierFor(seat)` when the cut's values depend on who searches (modicum()). */
-export function continualStrategy(T, H, iters, { depth = Infinity, frontier = null, frontierFor = null, visit = null, abstract = null } = {}) {
+export function continualStrategy(T, H, iters, { depth = Infinity, frontier = null, frontierFor = null, visit = null, abstract = null, sample = null } = {}) {
   const table = new Map();
   const walk = (n, ranges, protect) => {
     if (n.leaf) return;
     visit?.(n, ranges, protect);
-    const { strategy: sig, next } = solveSubgame(n, H, ranges, { iters, protect, depth, abstract, frontier: frontierFor ? frontierFor(n.who) : frontier });
+    const { strategy: sig, next } = solveSubgame(n, H, ranges, { iters, protect, depth, abstract, sample, frontier: frontierFor ? frontierFor(n.who) : frontier });
     table.set(n, sig);
     n.kids.forEach((k, a) => {
       const r = [ranges[0], ranges[1]];
