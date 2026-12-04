@@ -113,10 +113,14 @@ export function solveSubgame(root, H, ranges, { iters = 100, depth = Infinity, f
   const enter = () => G.map(([e, q]) => (e + q > 0 ? e / (e + q) : 0.5));
   // sample (an rng): play one pass's strategy at the root, the pass drawn uniformly (ReBeL's safe play, Brown et al. 2020;
   // retried 4 Dec with value-net cuts, where the average proved unsafe)
-  const at = sample ? 1 + Math.floor(sample() * iters) : 0;
-  let drawn = null;
+  // drawn with probability ∝ t, the weight CFR+'s linear average gives pass t (ReBeL samples by the average's weights)
+  const at = sample ? Math.max(1, Math.ceil(iters * Math.sqrt(sample()))) : 0;
+  // the drawn pass's whole strategy is kept, so the values carried to the next decision (protect) come from the strategy
+  // actually played, not the average (4 Dec: carried from the average, a mixture of eight draw sets read 1.73 at 1v1)
+  let drawn = null, snap = null;
+  const snapNow = (n, h) => { const r = snap.get(n)?.[h]; if (!r) return uniform(n); const t = r.reduce((s, x) => s + x, 0); return t > 0 ? Array.from(r, x => x / t) : uniform(n); };
   for (let t = 1; t <= iters; t++) {
-    if (t === at) drawn = H[me].map((_, h) => now(root, h));
+    if (t === at) { snap = new Map([...R].map(([n, rows]) => [n, rows.map(r => Float64Array.from(r))])); drawn = H[me].map((_, h) => snapNow(root, h)); }
     if (!G) { walk(root, ranges, 0, t, now); continue; }
     const f = enter(), r = [null, null];
     r[me] = ranges[me]; r[opp] = ranges[opp].map((x, j) => x * f[j]);
@@ -130,7 +134,7 @@ export function solveSubgame(root, H, ranges, { iters = 100, depth = Infinity, f
   // the mover's counterfactual values at each child under the average, against the opponent's true range (the gadget's
   // entering chance is a device of the re-solve, not a move of the opponent's): what the next re-solve protects
   const strategy = drawn ?? H[me].map((_, h) => avg(root, h));
-  const next = root.kids.map(k => walk(k, ranges, 1, 0, avg)[me]);
+  const next = root.kids.map(k => walk(k, ranges, 1, 0, drawn ? snapNow : avg)[me]);
   return { strategy, values: walk(root, ranges, 0, 0, avg), next };
 }
 
