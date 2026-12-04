@@ -147,17 +147,24 @@ export function solveSubgame(root, H, ranges, { iters = 100, depth = Infinity, f
  *  protects the opponent's values that the previous one (the opponent's own, a move earlier) left at this node. Ranges stay
  *  unnormalised (products of the engine's own chances), so they and the protected values keep one scale. A cut takes
  *  `frontier`, or `frontierFor(seat)` when the cut's values depend on who searches (modicum()). */
-export function continualStrategy(T, H, iters, { depth = Infinity, frontier = null, frontierFor = null, visit = null, abstract = null, sample = null, gadget = true } = {}) {
+export function continualStrategy(T, H, iters, { depth = Infinity, frontier = null, frontierFor = null, visit = null, abstract = null, sample = null, gadget = true, floor = 0 } = {}) {
   const table = new Map();
   const walk = (n, ranges, protect) => {
     if (n.leaf) return;
     visit?.(n, ranges, protect);
-    const { strategy: sig, next } = solveSubgame(n, H, ranges, { iters, protect: gadget ? protect : null, depth, abstract, sample, frontier: frontierFor ? frontierFor(n.who) : frontier });
+    // floor: the solve sees every hand of both seats with at least that share of the top hand's weight, so a hand the drawn
+    // play never brings here still gets regrets (4 Dec: with the opponent's range ~0, a drawn pass plays uniform there)
+    const seen = floor ? ranges.map(r => { const mx = Math.max(...r, 1e-300); return r.map(x => (1 - floor) * x / mx + floor); }) : ranges;
+    const { strategy: sig, next } = solveSubgame(n, H, seen, { iters, protect: gadget ? protect : null, depth, abstract, sample, frontier: frontierFor ? frontierFor(n.who) : frontier });
     table.set(n, sig);
     n.kids.forEach((k, a) => {
       const r = [ranges[0], ranges[1]];
       r[n.who] = ranges[n.who].map((x, h) => x * sig[h][a]);
+      // a move the mover never makes (a sampled pass often gives exact zeros) still needs a strategy below it, since a
+      // best response may steer there; it is solved as if reached with a sliver of every hand (4 Dec: left unsolved it
+      // defaulted to uniform and the sampled read collapsed to 1.8 at 1v1)
       if (r[n.who].some(x => x > 1e-15)) walk(k, r, next[a]);
+      else if (sample) { r[n.who] = H[n.who].map(() => 1e-9); walk(k, r, null); }
     });
   };
   walk(T.root, [H[0].map(() => 1), H[1].map(() => 1)], null);
