@@ -1,0 +1,8 @@
+{
+  "id": "ch-g24",
+  "script": "ch-selfplay.mjs",
+  "args": "{shard} {shards} {out} 600 20261392 net=lab/chess/nets/g24.json sims=1600 cap=300 keep=16 noise=0.4",
+  "shards": 64,
+  "timeoutMin": 720,
+  "purpose": "Chess, generation 24's self-play by g24 at 1,600 simulations: 38,400 games. Used only if g24 passes both gates."
+}

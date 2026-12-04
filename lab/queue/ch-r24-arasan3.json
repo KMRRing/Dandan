@@ -1,0 +1,8 @@
+{
+  "id": "ch-r24-arasan3",
+  "script": "ch-match.mjs",
+  "args": "{shard} {shards} {out} 10 20261391 a=lab/chess/nets/g24.json b=arasan:3 sims=1600 open=6 cap=600",
+  "shards": 32,
+  "timeoutMin": 450,
+  "purpose": "Chess, g24's gate part 2 on the new yardstick (Fable 4 Dec 14:50Z): g24 at 1,600 against Arasan level 3 (1300), 320 pairs, against the best, g23's 0.727 (≈1470); the test is on the difference with its SE."
+}
