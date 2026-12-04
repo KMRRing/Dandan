@@ -3,7 +3,7 @@
 // labelled with exact per-hand values from a full solve of its subgame at floored ranges (ld-rebel.mjs's convention), and
 // the same net trained on them (ld_value.py). If held-out error reaches ~0.005 the net is capable and ReBeL's loop targets
 // are the problem; if not, the net is.
-// usage: node lab/liars/ld-value-fit.mjs <a> <b> <dir> [states=2000] [solve=200] [explore=0.25] [h=128,128] [epochs=300] [seed=1]
+// usage: node lab/liars/ld-value-fit.mjs <a> <b> <dir> [states=2000] [solve=200] [explore=0.25] [nets=128,128;256,256] [epochs=300] [seed=1]
 import fs from "node:fs";
 import { execFileSync } from "node:child_process";
 import { hands, tree, lazyTree, solveSubgame } from "./ld-engine.mjs";
@@ -36,5 +36,9 @@ while (rows.length < states) {
 const data = `${dir}/fit.jsonl`;
 fs.writeFileSync(data, JSON.stringify({ bids }) + "\n" + rows.map(r => JSON.stringify(r)).join("\n") + "\n");
 console.log(`ld-value-fit ${a}v${b}: ${rows.length} states labelled exactly (${iters}-pass solves) in ${((Date.now() - t0) / 60000).toFixed(1)} min`);
-const log = execFileSync("python3", [new URL("./ld_value.py", import.meta.url).pathname, data, "--out", `${dir}/fit-net.json`, "--h", opt("h", "128,128"), "--epochs", opt("epochs", "300")], { encoding: "utf8" });
-console.log(log.trim().split("\n").filter(l => /epoch/.test(l)).slice(-3).join("\n"));
+// nets=128,128;256,256;512,512 trains each shape on the same labels (Fable 4 Dec 18:50Z: train until held-out error stops
+// falling, and report the floor)
+for (const h of opt("nets", opt("h", "128,128")).split(";")) {
+  const log = execFileSync("python3", [new URL("./ld_value.py", import.meta.url).pathname, data, "--out", `${dir}/fit-net-${h.replace(/,/g, "x")}.json`, "--h", h, "--epochs", opt("epochs", "300")], { encoding: "utf8" });
+  console.log(`net ${h}:\n` + log.trim().split("\n").filter(l => /epoch/.test(l)).join("\n"));
+}
