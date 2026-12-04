@@ -25,7 +25,7 @@ for e in range(a.epochs):
     for s in range(0, len(idx), 256):
         b = idx[s:s + 256]; loss = (net(xt[b]) - yt[b]).abs().mean(); opt.zero_grad(); loss.backward(); opt.step()
     sched.step()
-    if (e + 1) % (a.epochs // 8) == 0:
+    if (e + 1) % max(1, a.epochs // 8) == 0:
         with torch.no_grad(): print(f"ld_value: epoch {e + 1}: held-out mean abs error {(net(xh) - yh).abs().mean():.5f}, train {(net(xt) - yt).abs().mean():.5f}", flush=True)
 layers = [m for m in net if isinstance(m, nn.Linear)]
 json.dump({"bids": head["bids"], "layers": [{"n": l.out_features, "k": l.in_features, "w": l.weight.detach().flatten().tolist(), "b": l.bias.detach().tolist()} for l in layers]}, open(a.out, "w"))
