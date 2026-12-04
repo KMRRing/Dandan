@@ -121,7 +121,18 @@ for e in range(a.epochs):
         print(f"hd_river_net: epoch {e + 1}: held out {h[0]:.4f} pot ({h[1]:.3f} bb), train {tr[0]:.4f} pot ({tr[1]:.3f} bb)", flush=True)
 
 h = err(hx, hy, hr, hm, hp)
-print(json.dumps({"spots": len(rows), "trained": len(train), "heldOut": cut, "heldOutPot": round(h[0], 5), "heldOutBB": round(h[1], 4), "zeroPot": round(zero[0], 5), "zeroBB": round(zero[1], 4)}))
+# where the error sits (Fable 4 Dec 20:55Z): a hand the seat almost never holds has a free equilibrium value, as at Liar's
+# Dice's cuts, so the error is also read weighted by each hand's weight in its own seat's range, and only on hands with
+# weight above 10^-3 of the seat's top hand; zero's error the same ways beside it
+with torch.no_grad():
+    w = hr.view(-1, 2, N) / hr.view(-1, 2, N).amax(2, keepdim=True).clamp_min(1e-30); w = w.reshape(-1, 2 * N) * hm
+    on = (w > 1e-3).float()
+    d, z = (net(hx, hr) - hy).abs(), hy.abs()
+    split = {"weightedPot": (d * w).sum() / w.sum(), "zeroWeightedPot": (z * w).sum() / w.sum(),
+             "onRangePot": (d * on).sum() / on.sum(), "zeroOnRangePot": (z * on).sum() / on.sum(), "onRangeShare": on.sum() / hm.sum(),
+             "offRangePot": (d * (hm - on)).sum() / (hm - on).sum().clamp_min(1)}
+    split = {k: round(v.item(), 5) for k, v in split.items()}
+print(json.dumps({"spots": len(rows), "trained": len(train), "heldOut": cut, "heldOutPot": round(h[0], 5), "heldOutBB": round(h[1], 4), "zeroPot": round(zero[0], 5), "zeroBB": round(zero[1], 4), **split}))
 if a.out:
     packed = lambda t: base64.b64encode(t.detach().flatten().numpy().astype("<f4").tobytes()).decode()
     layers = [m for m in net.modules() if isinstance(m, nn.Linear)]
