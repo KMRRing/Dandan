@@ -143,12 +143,12 @@ export function solveSubgame(root, H, ranges, { iters = 100, depth = Infinity, f
  *  protects the opponent's values that the previous one (the opponent's own, a move earlier) left at this node. Ranges stay
  *  unnormalised (products of the engine's own chances), so they and the protected values keep one scale. A cut takes
  *  `frontier`, or `frontierFor(seat)` when the cut's values depend on who searches (modicum()). */
-export function continualStrategy(T, H, iters, { depth = Infinity, frontier = null, frontierFor = null, visit = null, abstract = null, sample = null } = {}) {
+export function continualStrategy(T, H, iters, { depth = Infinity, frontier = null, frontierFor = null, visit = null, abstract = null, sample = null, gadget = true } = {}) {
   const table = new Map();
   const walk = (n, ranges, protect) => {
     if (n.leaf) return;
     visit?.(n, ranges, protect);
-    const { strategy: sig, next } = solveSubgame(n, H, ranges, { iters, protect, depth, abstract, sample, frontier: frontierFor ? frontierFor(n.who) : frontier });
+    const { strategy: sig, next } = solveSubgame(n, H, ranges, { iters, protect: gadget ? protect : null, depth, abstract, sample, frontier: frontierFor ? frontierFor(n.who) : frontier });
     table.set(n, sig);
     n.kids.forEach((k, a) => {
       const r = [ranges[0], ranges[1]];
