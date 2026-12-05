@@ -20,6 +20,8 @@ ap.add_argument("--held", type=int, default=0, help="hold out every spot whose b
                 "16:50Z: one fixed held-out set, the same across runs, never trained on); 0: a random 10%%")
 ap.add_argument("--train-jobs", default="", help="comma list: train only on spots from these jobs' files (named <job>-part-…); "
                 "held-out spots come from every file, so runs on less data are read on the same set")
+ap.add_argument("--on-range", action="store_true", help="leave hands at or below 10^-3 of their seat's top range weight out of "
+                "the loss (Fable 5 Dec 00:55Z: their equilibrium values are free, so fitting them may be fitting noise)")
 ap.add_argument("--rank", action="store_true", help="add each hand's showdown rank on the board (records' rank, hd-ranks.mjs; "
                 "Korbi 4 Dec) to the input: flat, as 1,326 more inputs; perhand, as one more input a hand")
 a = ap.parse_args(); random.seed(1); np.random.seed(1); torch.manual_seed(1)
@@ -113,7 +115,9 @@ for e in range(a.epochs):
     random.shuffle(train)
     for s in range(0, len(train), a.batch):
         x, y, r, m, _ = tensors(train[s:s + a.batch], "random")
-        loss = ((net(x, r) - y).abs() * m).sum() / m.sum()
+        if a.on_range:
+            w = r.view(-1, 2, N); m = m * ((w / w.amax(2, keepdim=True).clamp_min(1e-30)).reshape(-1, 2 * N) > 1e-3).float()
+        loss = ((net(x, r) - y).abs() * m).sum() / m.sum().clamp_min(1)
         opt.zero_grad(); loss.backward(); opt.step()
     sched.step()
     if (e + 1) % max(1, a.epochs // 10) == 0:
