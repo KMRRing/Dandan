@@ -1,0 +1,8 @@
+{
+  "id": "hd-river-3",
+  "script": "hd-river-data.mjs",
+  "args": "{shard} {shards} {out} 12 20261405 bar=0.05",
+  "shards": 96,
+  "timeoutMin": 120,
+  "purpose": "Hold'em river training data, third batch (Fable 5 Dec 11:00Z: go, ~108 core-hours in the Hold'em third): 1,152 more random river spots, same recipe as hd-river-1 and -2 (100 bb, 52 cards, pots 2-100 bb log-uniform, grid 16/8/4/2, DCFR to under 0.05 bb), new seed. Then retrain on 1 + 2 + 3 with the equity design and read on the fixed held-out set; stop growing when the gain flattens."
+}
