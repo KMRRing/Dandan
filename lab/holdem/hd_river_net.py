@@ -24,6 +24,7 @@ ap.add_argument("--on-range", action="store_true", help="leave hands at or below
                 "the loss (Fable 5 Dec 00:55Z: their equilibrium values are free, so fitting them may be fitting noise)")
 ap.add_argument("--equity", action="store_true", help="add each hand's showdown equity against the other seat's range, "
                 "for both seats (records' equity, hd-ranks.mjs; Fable 5 Dec 04:55Z): flat 2,652 more inputs, perhand 2 more a hand")
+ap.add_argument("--hist", type=int, default=0, help="Fable 5 Dec 21:10Z: add to the context each seat's range mass in this many equal equity bins (needs --equity): the value of betting depends on the shape of both ranges, which per-hand equity alone doesn't carry")
 ap.add_argument("--rank", action="store_true", help="add each hand's showdown rank on the board (records' rank, hd-ranks.mjs; "
                 "Korbi 4 Dec) to the input: flat, as 1,326 more inputs; perhand, as one more input a hand")
 a = ap.parse_args(); random.seed(1); np.random.seed(1); torch.manual_seed(1)
@@ -63,12 +64,15 @@ def tensors(rs, perm=None):
         if a.rank: rk = np.zeros(N, np.float32); rk[hand] = r["rank"]; own.append(rk)
         if a.equity:
             for s in (0, 1): eq = np.zeros(N, np.float32); eq[hand] = r["equity"][s]; own.append(eq)
-        X.append(np.concatenate([board, [r["pot"] / STACK, r["behind"] / STACK], rng.ravel()] + own))
+        hist = [np.histogram(own[-2 + s], bins=a.hist, range=(0, 1), weights=rng[s])[0].astype(np.float32) for s in (0, 1)] if a.hist else []
+        X.append(np.concatenate([board, [r["pot"] / STACK, r["behind"] / STACK], rng.ravel()] + own + hist))
         Y.append(val.ravel()); R.append(rng.ravel()); M.append(np.concatenate([live, live])); P.append(r["pot"])
     t = lambda v: torch.tensor(np.array(v), dtype=torch.float32)
     return t(X), t(Y), t(R), t(M), t(P)
 
 OWN = (1 if a.rank else 0) + (2 if a.equity else 0)               # per-hand derived inputs: rank, the two equities
+assert not a.hist or a.equity, "--hist bins the equities: give --equity"
+SPOT = 52 + 2 + 2 * N + OWN * N + 2 * a.hist                    # the context's input: board, pot, behind, ranges, per-hand blocks, histograms
 
 class Net(nn.Module):
     def __init__(self, dims):
@@ -88,7 +92,7 @@ class PerHand(nn.Module):
     hand's value for both seats from its own two cards (52 multi-hot), its weight in each range, and c."""
     def __init__(self, ctx, hid):
         super().__init__()
-        self.ctx = nn.Sequential(nn.Linear(52 + 2 + 2 * N + OWN * N, hid), nn.PReLU(), nn.Linear(hid, ctx), nn.PReLU())
+        self.ctx = nn.Sequential(nn.Linear(SPOT, hid), nn.PReLU(), nn.Linear(hid, ctx), nn.PReLU())
         self.hand = nn.Sequential(nn.Linear(52 + 2 + OWN + ctx, hid), nn.PReLU(), nn.Linear(hid, hid), nn.PReLU(), nn.Linear(hid, 2))
         cards = torch.zeros(N, 52)
         for k, (i, j) in enumerate(HANDS): cards[k, i] = cards[k, j] = 1
@@ -96,13 +100,13 @@ class PerHand(nn.Module):
     def forward(self, x, r):
         B, c = x.shape[0], self.ctx(x)
         rr = x[:, 54:54 + 2 * N].view(B, 2, N).transpose(1, 2)        # each hand's weight in each range
-        own = [x[:, 54 + 2 * N:].view(B, OWN, N).transpose(1, 2)] if OWN else []   # its rank and equities
+        own = [x[:, 54 + 2 * N:54 + (2 + OWN) * N].view(B, OWN, N).transpose(1, 2)] if OWN else []   # its rank and equities
         h = torch.cat([self.cards.expand(B, N, 52), rr, *own, c[:, None, :].expand(B, N, c.shape[1])], 2)
         v = self.hand(h).transpose(1, 2).reshape(B, 2 * N)
         return v - 0.5 * (r * v).sum(1, keepdim=True)
 
 hx, hy, hr, hm, hp = tensors(rows[:cut])
-dims = [52 + 2 + 2 * N + OWN * N] + [int(h) for h in a.h.split(",")] + [2 * N]
+dims = [SPOT] + [int(h) for h in a.h.split(",")] + [2 * N]
 net = Net(dims) if a.arch == "flat" else PerHand(a.ctx, int(a.h.split(",")[0])); opt = torch.optim.Adam(net.parameters(), lr=a.lr); sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, a.epochs)
 train = rows[cut:][: max(1, round(len(rows[cut:]) * a.frac))]
 zero = ((hy.abs() * hm).sum() / hm.sum()).item(), ((hy.abs() * hm * hp[:, None] / BB).sum() / hm.sum()).item()
@@ -142,9 +146,14 @@ with torch.no_grad():
              "onRangePot": (d * on).sum() / on.sum(), "zeroOnRangePot": (z * on).sum() / on.sum(), "onRangeShare": on.sum() / hm.sum(),
              "offRangePot": (d * (hm - on)).sum() / (hm - on).sum().clamp_min(1)}
     split = {k: round(v.item(), 5) for k, v in split.items()}
+    # by pot (Fable 5 Dec 21:10Z: where the bias sits). Every spot starts 100 bb deep, so stack-to-pot is (100 - pot/2) / pot,
+    # a function of the pot: one breakdown serves both
+    bins = {"2-6bb": (2, 6), "6-16bb": (6, 16), "16-45bb": (16, 45), "45-100bb": (45, 101)}
+    split["byPot"] = {k: [round(((d * w)[sel].sum() / w[sel].sum()).item(), 5), round(((z * w)[sel].sum() / w[sel].sum()).item(), 5), int(sel.sum())]
+                      for k, (lo, hi) in bins.items() for sel in [(hp / BB >= lo) & (hp / BB < hi)] if sel.any()}
 print(json.dumps({"spots": len(rows), "trained": len(train), "heldOut": cut, "heldOutPot": round(h[0], 5), "heldOutBB": round(h[1], 4), "zeroPot": round(zero[0], 5), "zeroBB": round(zero[1], 4), **split}))
 if a.out:
     packed = lambda t: base64.b64encode(t.detach().flatten().numpy().astype("<f4").tobytes()).decode()
     layers = [m for m in net.modules() if isinstance(m, nn.Linear)]
     json.dump({"kind": "hd-river", "dims": dims, "layers": [{"w": packed(l.weight), "b": packed(l.bias), "in": l.in_features, "out": l.out_features} for l in layers],
-               "arch": a.arch, "prelu": [m.weight.item() for m in net.modules() if isinstance(m, nn.PReLU)], "heldOut": h}, open(a.out, "w"))
+               "arch": a.arch, "hist": a.hist, "prelu": [m.weight.item() for m in net.modules() if isinstance(m, nn.PReLU)], "heldOut": h}, open(a.out, "w"))

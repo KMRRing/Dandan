@@ -16,7 +16,7 @@ HOLDS = CARDS.T.bool()                                                  # [52][1
 def river_net(path):
     """The perhand river net from its JSON: context from the spot, then one small net per hand."""
     j = json.load(open(path))
-    assert j.get("arch") == "perhand", "hd_turn_eval.py reads perhand river nets"
+    assert j.get("arch") == "perhand" and not j.get("hist"), "hd_turn_eval.py reads perhand river nets without histograms (yet)"
     unpack = lambda s, *shape: torch.from_numpy(np.frombuffer(base64.b64decode(s), "<f4").copy()).view(*shape)
     lin = []
     for l in j["layers"]:
@@ -25,7 +25,7 @@ def river_net(path):
     for a in j["prelu"]:
         p = nn.PReLU(); p.weight.data.fill_(a); act.append(p)
     ctx = nn.Sequential(lin[0], act[0], lin[1], act[1]); hand = nn.Sequential(lin[2], act[2], lin[3], act[3], lin[4])
-    own = (j["dims"][0] - 54 - 2 * N) // N                             # derived per-hand blocks: rank, then both equities
+    own = (j["dims"][0] - 54 - 2 * N - 2 * j.get("hist", 0)) // N      # derived per-hand blocks: rank, then both equities
     def forward(x, r):
         B, c = x.shape[0], ctx(x)
         rr = x[:, 54:54 + 2 * N].view(B, 2, N).transpose(1, 2)
