@@ -125,10 +125,17 @@ def load(path):
             for k, t in net.state_dict().items(): t.copy_(torch.tensor(np.frombuffer(base64.b64decode(j["params"][k]), dtype="<f4").reshape(t.shape).copy()))
         return
     f = lambda s, shape: torch.tensor(np.frombuffer(base64.b64decode(s), dtype="<f4").reshape(shape).copy())
+    # a narrower net goes into the top-left corner (Fable 5 Dec 23:10Z, 512x256 warm-started from g25 where shapes allow):
+    # its units keep their weights, the new units keep their fresh incoming weights, and every weight out of a new unit
+    # starts at zero, so the wide net begins as exactly the narrow one and the new units learn from there
+    def put(w, t):
+        if w.shape == t.shape: w.copy_(t); return
+        if w.dim() == 2: w[:, t.shape[1]:] = 0
+        w[tuple(slice(0, n) for n in t.shape)] = t
     with torch.no_grad():
-        for l, d in zip(net.trunk, j["trunk"]): l.weight.copy_(f(d["w"], (d["n"], d["k"]))); l.bias.copy_(f(d["b"], (d["n"],)))
-        net.policy.weight.copy_(f(j["policy"]["w"], (N_POLICY, hs[-1]))); net.policy.bias.copy_(f(j["policy"]["b"], (N_POLICY,)))
-        for l, d in zip([net.v1, net.v2], j["value"]): l.weight.copy_(f(d["w"], (d["n"], d["k"]))); l.bias.copy_(f(d["b"], (d["n"],)))
+        for l, d in zip(net.trunk, j["trunk"]): put(l.weight, f(d["w"], (d["n"], d["k"]))); put(l.bias, f(d["b"], (d["n"],)))
+        put(net.policy.weight, f(j["policy"]["w"], (N_POLICY, j["policy"].get("k", len(base64.b64decode(j["policy"]["w"])) // 4 // N_POLICY)))); put(net.policy.bias, f(j["policy"]["b"], (N_POLICY,)))
+        for l, d in zip([net.v1, net.v2], j["value"]): put(l.weight, f(d["w"], (d["n"], d["k"]))); put(l.bias, f(d["b"], (d["n"],)))
 if a.init:
     load(a.init); print(f"ch_train: warm start from {a.init}", flush=True)
 
