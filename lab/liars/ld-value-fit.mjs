@@ -5,6 +5,7 @@
 // are the problem; if not, the net is.
 // usage: node lab/liars/ld-value-fit.mjs <a> <b> <dir> [states=2000] [solve=200] [explore=0.25] [nets=128,128;256,256] [epochs=300] [read=0] [passes=100] [seed=1]
 //        [out=<path>: keep the first net there] [net=<path>: skip labelling and training, read that net] [probe=200] [cuts=0]
+//        [init=<net>: warm start] [dagger=R per=6000: R rounds on the net-driven read's own cut queries]
 import fs from "node:fs";
 import { execFileSync } from "node:child_process";
 import { hands, tree, solveSubgame, continualStrategy } from "./ld-engine.mjs";
@@ -17,6 +18,8 @@ const [a, b] = process.argv.slice(2, 4).map(Number), dir = process.argv[4];
 const opt = (k, d) => { const x = process.argv.find(y => y.startsWith(`${k}=`)); return x ? x.slice(k.length + 1) : d; };
 const H = [hands(a), hands(b)], trees = [tree(a, b, 0), tree(a, b, 1)], bids = bidIndex(trees), rng = seeded(Number(opt("seed", 1)));
 const states = Number(opt("states", 2000)), iters = Number(opt("solve", 200)), explore = Number(opt("explore", 0.25)), eps = 1e-3, t0 = Date.now();
+const train = (h, out, init) => execFileSync("python3", [new URL("./ld_value.py", import.meta.url).pathname, `${dir}/fit.jsonl`, "--out", out, "--h", h, "--epochs", opt("epochs", "300"), ...(init ? ["--init", init] : [])], { encoding: "utf8" })
+  .trim().split("\n").filter(l => /epoch/.test(l)).slice(-1).join("\n");
 const given = opt("net", ""), shapes = opt("nets", opt("h", "128,128")).split(";"), netPath = h => given || `${dir}/fit-net-${h.replace(/,/g, "x")}.json`;
 fs.mkdirSync(dir, { recursive: true });
 if (!given) {
@@ -58,32 +61,49 @@ fs.writeFileSync(data, JSON.stringify({ bids }) + "\n" + rows.map(r => JSON.stri
 console.log(`ld-value-fit ${a}v${b}: ${rows.length} states labelled exactly (${pathStates} on the path) (${iters}-pass solves) in ${((Date.now() - t0) / 60000).toFixed(1)} min`);
 // nets=128,128;256,256;512,512 trains each shape on the same labels (Fable 4 Dec 18:50Z: train until held-out error stops
 // falling, and report the floor)
-for (const h of shapes) {
-  const log = execFileSync("python3", [new URL("./ld_value.py", import.meta.url).pathname, data, "--out", `${dir}/fit-net-${h.replace(/,/g, "x")}.json`, "--h", h, "--epochs", opt("epochs", "300")], { encoding: "utf8" });
-  console.log(`net ${h}:\n` + log.trim().split("\n").filter(l => /epoch/.test(l)).join("\n"));
-}
+for (const h of shapes) console.log(`net ${h}:\n` + train(h, netPath(h), opt("init", "")));
 if (opt("out", "")) fs.copyFileSync(netPath(shapes[0]), opt("out", ""));
 }
 
-// read=1 (Fable 5 Dec 09:00Z, (iii)): the engine with each fitted net as its frontier, read exactly at 100 passes, depth 2:
-// with targets this close to exact, play should reach the exact cut's 0.0078 if the method is sound
-if (opt("read", "0") === "1") for (const h of given ? [given] : shapes) {
-  const j = JSON.parse(fs.readFileSync(netPath(h), "utf8")), front = frontierOf(j, H, bids);
-  // probe=k (5 Dec 12:45Z): the read gave 0.33 with a net that fits on-path states to 0.0055, so keep a uniform sample
-  // (reservoir) of the cuts the read actually asks, label them exactly, and compare the net's error there with predict-zero
-  const k = Number(opt("probe", 0)), seen = [];
+// The engine with net j as its frontier, read exactly at depth 2; k of the cut queries it makes kept uniformly (reservoir)
+// and labelled exactly, as training rows, with the net's error on them beside predict-zero.
+function readNet(j, k) {
+  const front = frontierOf(j, H, bids), seen = [];
   let calls = 0;
   const asked = (n, reach) => {
-    calls++;
-    if (seen.length < k) seen.push({ n, reach: reach.map(r => [...r]) }); else if (k) { const i = Math.floor(rng() * calls); if (i < k) seen[i] = { n, reach: reach.map(r => [...r]) }; }
+    const i = calls++ < k ? seen.length : Math.floor(rng() * calls);
+    if (i < k) seen[i] = { n, reach: reach.map(r => [...r]) };
     return front(n, reach);
   };
-  console.log(`net ${h} as the frontier: engine exploitability ${exploitability(a, b, H, asked, { passes: Number(opt("passes", 100)), depth: 2 }).toFixed(4)}`);
-  if (!k) continue;
+  const ex = exploitability(a, b, H, asked, { passes: Number(opt("passes", 100)), depth: 2 }), net = valueNet(j, H, bids), rows = [];
   let dn = 0, dz = 0, m = 0;
   for (const { n, reach } of seen) {
-    const fl = reach.map(r => floored(r, eps)), { values } = solveSubgame(n, H, fl, { iters }), v = valueNet(j, H, bids)(n, fl);
-    for (const s of [0, 1]) { const ms = mass(H, 1 - s, fl[1 - s]) || 1; values[s].forEach((x, i) => { const d = Math.abs(v[s][i] - x) / ms, z = Math.abs(x) / ms; dn += d; dz += z; m++; }); }
+    const fl = reach.map(r => floored(r, eps)), { values } = solveSubgame(n, H, fl, { iters }), v = net(n, fl), ms = [0, 1].map(s => mass(H, 1 - s, fl[1 - s]) || 1);
+    for (const s of [0, 1]) values[s].forEach((x, i) => { dn += Math.abs(v[s][i] - x) / ms[s]; dz += Math.abs(x) / ms[s]; m++; });
+    rows.push({ x: inputOf(n, fl, H, bids).map(v => +v.toFixed(5)), y: [0, 1].flatMap(s => values[s].map(v => +(v / ms[s]).toFixed(5))) });
   }
-  console.log(`  probe: ${seen.length} of the read's ${calls} cut queries labelled exactly: net mean abs error ${(dn / m).toFixed(5)}, predict-zero ${(dz / m).toFixed(5)}`);
+  return { ex, calls, rows, err: dn / (m || 1), zero: dz / (m || 1) };
+}
+
+// read=1 (Fable 5 Dec 09:00Z, (iii)): the engine with each fitted net as its frontier, read exactly at 100 passes, depth 2.
+// probe=k (5 Dec 12:45Z): the net's error at k of the cuts the read actually asks, against predict-zero.
+if (opt("read", "0") === "1") for (const h of given ? [given] : shapes) {
+  const { ex, calls, rows, err, zero } = readNet(JSON.parse(fs.readFileSync(netPath(h), "utf8")), Number(opt("probe", 0)));
+  console.log(`net ${h} as the frontier: engine exploitability ${ex.toFixed(4)}`);
+  if (rows.length) console.log(`  probe: ${rows.length} of the read's ${calls} cut queries labelled exactly: net mean abs error ${err.toFixed(5)}, predict-zero ${zero.toFixed(5)}`);
+}
+
+// dagger=R (Fable 5 Dec 17:10Z): cuts taken from an exact-cut read sit where the exact engine goes; once the net is the
+// frontier the iterates move and it asks elsewhere. So each round reads with the current net, labels per= of its own cut
+// queries exactly, adds them and retrains (warm start); reports exploitability and the error on that round's own queries.
+const R = Number(opt("dagger", 0)), h0 = shapes[0];
+for (let r = 1, path = netPath(h0); r <= R + 1; r++) {
+  const { ex, calls, rows, err, zero } = readNet(JSON.parse(fs.readFileSync(path, "utf8")), r <= R ? Number(opt("per", 6000)) : 0);
+  console.log(`dagger ${r - 1}: engine exploitability ${ex.toFixed(4)}` + (rows.length ? `; error on ${rows.length} of its ${calls} cut queries ${err.toFixed(5)} (predict-zero ${zero.toFixed(5)})` : "") + ` (${((Date.now() - t0) / 60000).toFixed(1)} min)`);
+  if (r > R) break;
+  fs.appendFileSync(`${dir}/fit.jsonl`, rows.map(x => JSON.stringify(x)).join("\n") + "\n");
+  const next = `${dir}/dagger-${r}.json`;
+  console.log(`  retrained: ${train(h0, next, path)}`);
+  path = next;
+  if (opt("out", "")) fs.copyFileSync(path, opt("out", ""));
 }
