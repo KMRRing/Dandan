@@ -66,7 +66,9 @@ const fetchText = n => store.get(n);
 const isPart = n => /\/part-\d+\.jsonl$/.test(n);
 const keep = async (n, t, cap) => {
   const f = path.join(isPart(n) ? cache : out, "o", n);
-  if (prev[n] === t && fs.existsSync(f)) return;
+  // the fleet/ files are small and always fetched again: the snapshot folder is the branch as last pushed, so when a push fails
+  // (5 Dec 2026: every push since 24 Nov timed out) a copy skipped as "unchanged" would be that old version
+  if (prev[n] === t && fs.existsSync(f) && !FLEET_FILES.includes(n)) return;
   let txt = await fetchText(n);
   if (txt == null) return;
   if (SECRET.test(txt)) { console.log(`left out (it names a key): ${n}`); return; }

@@ -74,6 +74,17 @@ jobs:
                 cp "$RUNNER_TEMP/summary.json" snap/summary.json
                 [ -n "$LAB_QUEUE_KEY" ] && LAB_KEY="$RUNNER_TEMP/wkey.json" LAB_BUCKET=dandan-lab-807207481983 node tools/fleet-publish.mjs "$RUNNER_TEMP/summary.json" || echo "::warning::summary upload failed"
               else echo "::warning::summary failed"; fi
+              # the small files alone on fleet-summary (5 Dec 2026, Korbi: "I want all the data"): the director's dashboard reads
+              # fleet.txt from there (summary, sources and ops one after another, as `gcloud storage cat` prints them), so it needs no
+              # Google sign-in, and the push is a few hundred KB, which goes through when fleet-status's 1.8 GB times out
+              rm -rf "$RUNNER_TEMP/slim"; mkdir -p "$RUNNER_TEMP/slim"
+              if [ -s snap/summary.json ] && [ -s snap/o/fleet/sources.json ] && [ -s snap/o/fleet/ops.json ]; then
+                cat snap/summary.json snap/o/fleet/sources.json snap/o/fleet/ops.json > "$RUNNER_TEMP/slim/fleet.txt"
+                cp snap/summary.json snap/o/fleet/sources.json snap/o/fleet/ops.json "$RUNNER_TEMP/slim/"
+                [ -f snap/gce.txt ] && cp snap/gce.txt "$RUNNER_TEMP/slim/"
+                (cd "$RUNNER_TEMP/slim" && git init -q -b fleet-summary && git add -A && git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -q -m "Fleet summary $(date -u +%FT%TZ)" \
+                  && git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:fleet-summary) || echo "::warning::summary push failed"
+              else echo "::warning::fleet files missing, fleet-summary not pushed"; fi
               # the Actions runs going on now, but this one (the page's GitHub card)
               gh run list -R "$GITHUB_REPOSITORY" --status in_progress -L 50 --json workflowName,displayTitle \
                 --jq "{at: (now * 1000 | floor), running: ([.[] | select(.workflowName != \"Fleet status\")] | length), names: [.[] | select(.workflowName != \"Fleet status\") | .workflowName] | unique}" > snap/github.json || true
