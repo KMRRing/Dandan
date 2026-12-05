@@ -1,0 +1,8 @@
+{
+  "id": "hd-noise-1",
+  "script": "hd-noise.mjs",
+  "args": "{shard} {shards} {out} hd-river-1,hd-river-2 bar=0.005 max=20000",
+  "shards": 20,
+  "timeoutMin": 240,
+  "purpose": "Hold'em river targets' noise floor (Fable 5 Dec 00:55Z): 20 spots of the fixed held-out set (--held 11) re-solved from their stored ranges to 0.005 bb (stored: 0.05), stored values compared with the tight ones: all live hands, range-weighted and on-range, pot-normalised. If near the net's 0.24-0.27 the targets are the limit; if well below, the net/inputs. One spot a shard, ~0.5-2.5 core-h each."
+}
