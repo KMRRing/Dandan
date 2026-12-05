@@ -78,7 +78,8 @@ if (/hd-turn-data\.mjs$/.test(process.argv[1] ?? "") && args[0] === "exact") {
   const [shard, spots, seed0] = args.map(Number), rng = seeded(seed0 * 7919 + shard);
   for (let i = 0; i < spots; i++) {
     const spot = turnSpot(rng), { cards, m, rank, equity, buf } = turnInputs(spot);
-    process.stdout.write(JSON.stringify({ board: spot.board, pot: spot.pot, behind: spot.behind, ranges: spot.ranges.map(r => Array.from(r, x => +x.toPrecision(5))), rank, equity, cards, m }) + "\n"
-      + Buffer.from(buf.buffer).toString("base64") + "\n");
+    // wait for the reader: unpaced, node buffers every spot (~1.7 MB) in memory and four of them took the runner down
+    if (!process.stdout.write(JSON.stringify({ board: spot.board, pot: spot.pot, behind: spot.behind, ranges: spot.ranges.map(r => Array.from(r, x => +x.toPrecision(5))), rank, equity, cards, m }) + "\n"
+      + Buffer.from(buf.buffer).toString("base64") + "\n")) await new Promise(r => process.stdout.once("drain", r));
   }
 }
