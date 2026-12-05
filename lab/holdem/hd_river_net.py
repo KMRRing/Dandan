@@ -22,6 +22,8 @@ ap.add_argument("--train-jobs", default="", help="comma list: train only on spot
                 "held-out spots come from every file, so runs on less data are read on the same set")
 ap.add_argument("--on-range", action="store_true", help="leave hands at or below 10^-3 of their seat's top range weight out of "
                 "the loss (Fable 5 Dec 00:55Z: their equilibrium values are free, so fitting them may be fitting noise)")
+ap.add_argument("--equity", action="store_true", help="add each hand's showdown equity against the other seat's range, "
+                "for both seats (records' equity, hd-ranks.mjs; Fable 5 Dec 04:55Z): flat 2,652 more inputs, perhand 2 more a hand")
 ap.add_argument("--rank", action="store_true", help="add each hand's showdown rank on the board (records' rank, hd-ranks.mjs; "
                 "Korbi 4 Dec) to the input: flat, as 1,326 more inputs; perhand, as one more input a hand")
 a = ap.parse_args(); random.seed(1); np.random.seed(1); torch.manual_seed(1)
@@ -57,12 +59,16 @@ def tensors(rs, perm=None):
         for s in (0, 1):
             rng[s, hand] = r["ranges"][s]; val[s, hand] = np.array(r["values"][s]) / r["pot"]
         live = np.ones(N, np.float32); live[[k for k, (i, j) in enumerate(HANDS) if board[i] or board[j]]] = 0
-        rk = np.zeros(N, np.float32)
-        if a.rank: rk[hand] = r["rank"]
-        X.append(np.concatenate([board, [r["pot"] / STACK, r["behind"] / STACK], rng.ravel()] + ([rk] if a.rank else [])))
+        own = []                                                        # per-hand derived inputs, blocks of N, permuted with the hands
+        if a.rank: rk = np.zeros(N, np.float32); rk[hand] = r["rank"]; own.append(rk)
+        if a.equity:
+            for s in (0, 1): eq = np.zeros(N, np.float32); eq[hand] = r["equity"][s]; own.append(eq)
+        X.append(np.concatenate([board, [r["pot"] / STACK, r["behind"] / STACK], rng.ravel()] + own))
         Y.append(val.ravel()); R.append(rng.ravel()); M.append(np.concatenate([live, live])); P.append(r["pot"])
     t = lambda v: torch.tensor(np.array(v), dtype=torch.float32)
     return t(X), t(Y), t(R), t(M), t(P)
+
+OWN = (1 if a.rank else 0) + (2 if a.equity else 0)               # per-hand derived inputs: rank, the two equities
 
 class Net(nn.Module):
     def __init__(self, dims):
@@ -82,21 +88,21 @@ class PerHand(nn.Module):
     hand's value for both seats from its own two cards (52 multi-hot), its weight in each range, and c."""
     def __init__(self, ctx, hid):
         super().__init__()
-        self.ctx = nn.Sequential(nn.Linear(52 + 2 + 2 * N + (N if a.rank else 0), hid), nn.PReLU(), nn.Linear(hid, ctx), nn.PReLU())
-        self.hand = nn.Sequential(nn.Linear(52 + 2 + (1 if a.rank else 0) + ctx, hid), nn.PReLU(), nn.Linear(hid, hid), nn.PReLU(), nn.Linear(hid, 2))
+        self.ctx = nn.Sequential(nn.Linear(52 + 2 + 2 * N + OWN * N, hid), nn.PReLU(), nn.Linear(hid, ctx), nn.PReLU())
+        self.hand = nn.Sequential(nn.Linear(52 + 2 + OWN + ctx, hid), nn.PReLU(), nn.Linear(hid, hid), nn.PReLU(), nn.Linear(hid, 2))
         cards = torch.zeros(N, 52)
         for k, (i, j) in enumerate(HANDS): cards[k, i] = cards[k, j] = 1
         self.register_buffer("cards", cards)
     def forward(self, x, r):
         B, c = x.shape[0], self.ctx(x)
         rr = x[:, 54:54 + 2 * N].view(B, 2, N).transpose(1, 2)        # each hand's weight in each range
-        own = [x[:, 54 + 2 * N:, None]] if a.rank else []              # its showdown rank
+        own = [x[:, 54 + 2 * N:].view(B, OWN, N).transpose(1, 2)] if OWN else []   # its rank and equities
         h = torch.cat([self.cards.expand(B, N, 52), rr, *own, c[:, None, :].expand(B, N, c.shape[1])], 2)
         v = self.hand(h).transpose(1, 2).reshape(B, 2 * N)
         return v - 0.5 * (r * v).sum(1, keepdim=True)
 
 hx, hy, hr, hm, hp = tensors(rows[:cut])
-dims = [52 + 2 + 2 * N + (N if a.rank else 0)] + [int(h) for h in a.h.split(",")] + [2 * N]
+dims = [52 + 2 + 2 * N + OWN * N] + [int(h) for h in a.h.split(",")] + [2 * N]
 net = Net(dims) if a.arch == "flat" else PerHand(a.ctx, int(a.h.split(",")[0])); opt = torch.optim.Adam(net.parameters(), lr=a.lr); sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, a.epochs)
 train = rows[cut:][: max(1, round(len(rows[cut:]) * a.frac))]
 zero = ((hy.abs() * hm).sum() / hm.sum()).item(), ((hy.abs() * hm * hp[:, None] / BB).sum() / hm.sum()).item()

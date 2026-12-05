@@ -34,7 +34,7 @@ jobs:
           set -o pipefail
           files=$(find "$RUNNER_TEMP/data" -name '*.jsonl' -size +100c | sort)
           # --rank: each spot's showdown ranks, from the board (lab/holdem/hd-ranks.mjs)
-          case " ${{ inputs.args }} " in *" --rank "*) for f in $files; do node lab/holdem/hd-ranks.mjs "$f" "$f.r" && mv "$f.r" "$f"; done;; esac
+          case " ${{ inputs.args }} " in *" --rank "*|*" --equity "*) for f in $files; do node lab/holdem/hd-ranks.mjs "$f" "$f.r" && mv "$f.r" "$f"; done;; esac
           python3 lab/holdem/hd_river_net.py $files ${{ inputs.args }} --out "$RUNNER_TEMP/net.json" | tee "$RUNNER_TEMP/log.txt"
           { echo '```'; cat "$RUNNER_TEMP/log.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Commit the net
