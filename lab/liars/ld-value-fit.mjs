@@ -4,10 +4,10 @@
 // the same net trained on them (ld_value.py). If held-out error reaches ~0.005 the net is capable and ReBeL's loop targets
 // are the problem; if not, the net is.
 // usage: node lab/liars/ld-value-fit.mjs <a> <b> <dir> [states=2000] [solve=200] [explore=0.25] [nets=128,128;256,256] [epochs=300] [read=0] [passes=100] [seed=1]
-//        [out=<path>: keep the first net there] [net=<path>: skip labelling and training, read that net] [probe=200]
+//        [out=<path>: keep the first net there] [net=<path>: skip labelling and training, read that net] [probe=200] [cuts=0]
 import fs from "node:fs";
 import { execFileSync } from "node:child_process";
-import { hands, tree, solveSubgame } from "./ld-engine.mjs";
+import { hands, tree, solveSubgame, continualStrategy } from "./ld-engine.mjs";
 import { solver } from "./ld-small.mjs";
 import { bidIndex, inputOf, mass, valueNet } from "./ld-value.mjs";
 import { floored, frontierOf, exploitability } from "./ld-rebel.mjs";
@@ -36,9 +36,26 @@ while (rows.length < states) {
     const mx = Math.max(...nr); ranges = [...ranges]; ranges[me] = nr.map(x => x / mx); n = n.kids[ai];
   }
 }
+// cuts=K (Fable 5 Dec 13:05Z, pre-authorised for when the probe finds the cut queries off-distribution): K more states
+// drawn uniformly (reservoir) from the cut queries an exact-cut read makes (ld-cut-continual.mjs's b2 frontier: continual
+// re-solving at depth 2, each cut a subgame solve at floored ranges), labelled by that very solve, beside the path states.
+// ReBeL's data comes from inside the search for the same reason: the net is asked at iterate ranges, not only on the path.
+const K = Number(opt("cuts", 0)), pathStates = rows.length;
+if (K) {
+  const cutRows = [];
+  let calls = 0;
+  const cut = (n, reach) => {
+    const fl = reach.map(r => floored(r, eps)), { values } = solveSubgame(n, H, fl, { iters }), j = calls++ < K ? cutRows.length : Math.floor(rng() * calls);
+    if (j < K) cutRows[j] = { x: inputOf(n, fl, H, bids).map(v => +v.toFixed(5)), y: [0, 1].flatMap(s => { const m = mass(H, 1 - s, fl[1 - s]) || 1; return values[s].map(v => +(v / m).toFixed(5)); }) };
+    return [0, 1].map(s => values[s].map(v => v / (mass(H, 1 - s, fl[1 - s]) || 1) * mass(H, 1 - s, reach[1 - s])));
+  };
+  for (const T of trees) continualStrategy(T, H, Number(opt("passes", 100)), { depth: 2, frontier: cut });
+  rows.push(...cutRows);
+  console.log(`ld-value-fit: ${cutRows.length} cut states sampled from an exact-cut read's ${calls} queries (${((Date.now() - t0) / 60000).toFixed(1)} min so far)`);
+}
 const data = `${dir}/fit.jsonl`;
 fs.writeFileSync(data, JSON.stringify({ bids }) + "\n" + rows.map(r => JSON.stringify(r)).join("\n") + "\n");
-console.log(`ld-value-fit ${a}v${b}: ${rows.length} states labelled exactly (${iters}-pass solves) in ${((Date.now() - t0) / 60000).toFixed(1)} min`);
+console.log(`ld-value-fit ${a}v${b}: ${rows.length} states labelled exactly (${pathStates} on the path) (${iters}-pass solves) in ${((Date.now() - t0) / 60000).toFixed(1)} min`);
 // nets=128,128;256,256;512,512 trains each shape on the same labels (Fable 4 Dec 18:50Z: train until held-out error stops
 // falling, and report the floor)
 for (const h of shapes) {
