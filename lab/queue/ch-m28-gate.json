@@ -1,0 +1,8 @@
+{
+  "id": "ch-m28-gate",
+  "script": "ch-match.mjs",
+  "args": "{shard} {shards} {out} 25 20261397 a=lab/chess/nets/g25.json b=lab/chess/nets/g24b.json sims=1600 open=6 cap=300",
+  "shards": 64,
+  "timeoutMin": 450,
+  "purpose": "Chess, g25's gate part 1: g25 (trained from g24b on the window ch-g23 + ch-g23b + ch-g24b, 63 of its 64 shards in) against g24b, 1,600 pairs at 1,600."
+}
