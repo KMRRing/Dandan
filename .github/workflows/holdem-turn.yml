@@ -9,7 +9,7 @@ on:
       net: { description: "River net in lab/holdem/nets (no .json)", required: true, default: "river-12-eq" }
       spots: { description: "Turn spots (split over 4 processes)", required: true, default: "10000" }
       seed: { description: "First seed (shard 0's first spots are hd-turn-exact's)", required: true, default: "20261406" }
-      args: { description: "hd_river_net.py arguments for the turn net (blank: no training, e.g. for an exact comparison alone)", required: false, default: "--epochs 30 --arch perhand --h 256,256 --ctx 256 --rank --equity --on-range --held 11" }
+      args: { description: "hd_river_net.py arguments for the turn net (none: no training, e.g. for an exact comparison alone; a blank input gets the default)", required: false, default: "--epochs 30 --arch perhand --h 256,256 --ctx 256 --rank --equity --on-range --held 11" }
       exact: { description: "Lab job with exact targets to compare (blank: none)", required: false, default: "" }
       name: { description: "Commit the turn net as lab/holdem/nets/<name>.json (blank: don't)", required: false, default: "" }
 permissions:
@@ -48,7 +48,7 @@ jobs:
           rm -f "$RUNNER_TEMP/key.json"
           python3 lab/holdem/hd_turn_compare.py "$RUNNER_TEMP/turn/turn-0.jsonl" $(find "$RUNNER_TEMP/exact" -name '*.jsonl' -size +100c | sort) | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Train the turn net
-        if: inputs.args != ''
+        if: inputs.args != '' && inputs.args != 'none'
         run: |
           set -o pipefail
           python3 lab/holdem/hd_river_net.py "$RUNNER_TEMP"/turn/*.jsonl ${{ inputs.args }} --out "$RUNNER_TEMP/net.json" | tee "$RUNNER_TEMP/log.txt"
