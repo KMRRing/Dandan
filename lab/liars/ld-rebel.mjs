@@ -8,7 +8,7 @@
 // response, beside the old engine's and the equilibrium's. The first check is 1v1/2v1, before 3v3 spends real compute.
 //
 // usage: node lab/liars/ld-rebel.mjs <a> <b> <dir> [iterations=5] [states=4000] [passes=100] [targets=200] [depth=2]
-//        [explore=0.25] [h=128,128] [epochs=1500] [decay=0.5] [exact=1] [seed=1]
+//        [explore=0.25] [h=128,128] [epochs=1500] [decay=0.5 (0: latest iteration only)] [audit=0] [exact=1] [seed=1]
 import fs from "node:fs";
 import { execFileSync } from "node:child_process";
 import { hands, tree, lazyTree, solveSubgame, continualStrategy } from "./ld-engine.mjs";
@@ -40,7 +40,7 @@ export function selfPlay(a, b, H, bids, frontier, { rounds = Infinity, states = 
       // the solve and its targets at floored ranges, so every hand's value is defined; moves and beliefs follow the true ones
       const fl = ranges.map(r => floored(r, eps)), { strategy, values } = solveSubgame(n, H, fl, { iters: passes, depth, frontier });
       const y = [0, 1].flatMap(s => { const m = mass(H, 1 - s, fl[1 - s]) || 1; return values[s].map(v => +(v / m).toFixed(5)); });
-      rows.push({ x: inputOf(n, fl, H, bids).map(v => +v.toFixed(5)), y });
+      rows.push({ x: inputOf(n, fl, H, bids).map(v => +v.toFixed(5)), y, at: { n, fl } });
       const me = n.who, w = H[me].map((h, i) => h.p * ranges[me][i]), t = w.reduce((s, x) => s + x, 0);
       const marginal = n.acts.map((_, ai) => w.reduce((s, x, i) => s + x * strategy[i][ai], 0) / t);
       const ps = rng() < explore ? n.acts.map(() => 1 / n.acts.length) : marginal;
@@ -86,8 +86,21 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     if (exact) console.log(`ld-rebel ${a}v${b} iteration ${it} (${j ? `net ${it - 1}` : "zero frontier"}): engine exploitability ${exploitability(a, b, H, frontier, { passes, depth }).toFixed(4)} (${min()} min)`);
     if (it === iterations) break;
     const rows = selfPlay(a, b, H, bids, frontier, { states, passes: targetPasses, depth, explore, rng });
-    kept.push(rows);
-    const weighted = kept.flatMap((rs, k) => rs.map(r => ({ ...r, w: +(decay ** (kept.length - 1 - k)).toFixed(6) })));
+    // audit=k (Fable 5 Dec 02:55Z): k of this iteration's states labelled exactly too (a full solve of the subgame at the
+    // same floored ranges), to see how far the loop's own targets drift from the truth
+    const audit = Number(opt("audit", 0));
+    if (audit) {
+      let d = 0, m = 0;
+      for (const r of rows.slice(0, audit)) {
+        const { values } = solveSubgame(r.at.n, H, r.at.fl, { iters: targetPasses });
+        const exactY = [0, 1].flatMap(s => { const ms = mass(H, 1 - s, r.at.fl[1 - s]) || 1; return values[s].map(v => v / ms); });
+        exactY.forEach((v, i) => { d += Math.abs(v - r.y[i]); m++; });
+      }
+      console.log(`  iteration ${it}: loop targets against exact labels on ${Math.min(audit, rows.length)} states: mean abs gap ${(d / m).toFixed(5)}`);
+    }
+    kept.push(rows.map(({ at, ...r }) => r));
+    // decay 0 keeps only the latest iteration (0⁰ = 1)
+    const weighted = kept.flatMap((rs, k) => rs.map(r => ({ ...r, w: +(decay ** (kept.length - 1 - k)).toFixed(6) }))).filter(r => r.w > 0);
     fs.writeFileSync(data, JSON.stringify({ bids }) + "\n" + weighted.map(r => JSON.stringify(r)).join("\n") + "\n");
     const out = `${dir}/net-${it}.json`;
     const log = execFileSync("python3", [new URL("./ld_value.py", import.meta.url).pathname, data, "--out", out, "--h", opt("h", "128,128"), "--epochs", opt("epochs", "1500"), ...(j ? ["--init", `${dir}/net-${it - 1}.json`] : [])], { encoding: "utf8" });
