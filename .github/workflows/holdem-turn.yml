@@ -1,0 +1,62 @@
+name: Hold'em turn
+# Hold'em's turn net, pilot (Fable 5 Dec 11:00Z): turn spots made on the runner with targets through a committed river
+# net (lab/holdem/hd-turn-data.mjs | hd_turn_eval.py, four at once), the turn net trained on them by hd_river_net.py
+# unchanged, held-out error read; with `exact`, the targets also read against exact river solves of the same spots
+# (hd_turn_compare.py), so the river net's share of the turn error is known.
+on:
+  workflow_dispatch:
+    inputs:
+      net: { description: "River net in lab/holdem/nets (no .json)", required: true, default: "river-12-eq" }
+      spots: { description: "Turn spots (split over 4 processes)", required: true, default: "10000" }
+      seed: { description: "First seed (shard 0's first spots are hd-turn-exact's)", required: true, default: "20261406" }
+      args: { description: "hd_river_net.py arguments for the turn net (blank: no training, e.g. for an exact comparison alone)", required: false, default: "--epochs 30 --arch perhand --h 256,256 --ctx 256 --rank --equity --on-range --held 11" }
+      exact: { description: "Lab job with exact targets to compare (blank: none)", required: false, default: "" }
+      name: { description: "Commit the turn net as lab/holdem/nets/<name>.json (blank: don't)", required: false, default: "" }
+permissions:
+  contents: write
+concurrency: { group: holdem-train, cancel-in-progress: false }
+jobs:
+  turn:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: main }                                         # the river net may be committed after dispatch
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Make turn spots
+        env: { NET: "${{ inputs.net }}", SPOTS: "${{ inputs.spots }}", SEED: "${{ inputs.seed }}" }
+        run: |
+          case "$NET" in *[!A-Za-z0-9._-]*) echo "bad net"; exit 1;; esac
+          pip install -q numpy torch --index-url https://download.pytorch.org/whl/cpu
+          mkdir -p "$RUNNER_TEMP/turn"; start=$(date +%s); pids=""
+          for k in 0 1 2 3; do
+            ( set -o pipefail; node lab/holdem/hd-turn-data.mjs $k $((SPOTS / 4)) "$SEED" | python3 lab/holdem/hd_turn_eval.py "lab/holdem/nets/$NET.json" "$RUNNER_TEMP/turn/turn-$k.jsonl" ) & pids="$pids $!"
+          done
+          for p in $pids; do wait $p; done
+          echo "$(cat $RUNNER_TEMP/turn/*.jsonl | wc -l) turn spots in $(( ($(date +%s) - start) / 60 )) min on 4 processes" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Compare with exact targets
+        if: inputs.exact != ''
+        env:
+          LAB_READ_KEY: "${{ secrets.LAB_READ_KEY }}"
+          LAB_BUCKET: dandan-lab-807207481983
+        run: |
+          printf '%s' "$LAB_READ_KEY" > "$RUNNER_TEMP/key.json"
+          LAB_KEY="$RUNNER_TEMP/key.json" node lab/schafkopf/sk-fetch.mjs "$RUNNER_TEMP/exact" "${{ inputs.exact }}"
+          rm -f "$RUNNER_TEMP/key.json"
+          python3 lab/holdem/hd_turn_compare.py "$RUNNER_TEMP/turn/turn-0.jsonl" $(find "$RUNNER_TEMP/exact" -name '*.jsonl' -size +100c | sort) | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Train the turn net
+        if: inputs.args != ''
+        run: |
+          set -o pipefail
+          python3 lab/holdem/hd_river_net.py "$RUNNER_TEMP"/turn/*.jsonl ${{ inputs.args }} --out "$RUNNER_TEMP/net.json" | tee "$RUNNER_TEMP/log.txt"
+          { echo '```'; cat "$RUNNER_TEMP/log.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Commit the net
+        if: inputs.name != ''
+        run: |
+          mkdir -p lab/holdem/nets && cp "$RUNNER_TEMP/net.json" "lab/holdem/nets/${{ inputs.name }}.json"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add lab/holdem/nets && git commit -m "Hold'em turn net trained on GitHub: ${{ inputs.name }} (${{ inputs.net }})" && git pull -q --rebase && git push

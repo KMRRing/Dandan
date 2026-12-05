@@ -1,0 +1,8 @@
+{
+  "id": "hd-turn-exact",
+  "script": "hd-turn-data.mjs",
+  "args": "exact {shard} {shards} {out} 20261406 bar=0.2",
+  "shards": 20,
+  "timeoutMin": 150,
+  "purpose": "Hold'em turn pilot's check (Fable 5 Dec 11:00Z): the first 20 spots of the pilot's shard 0, their turn targets (each hand's value averaged over the river card) by exact DCFR river solves of all 48 river cards (to under 0.2 bb) instead of the river net, so holdem-turn.yml can split the turn net's error into the river net's share and its own. One spot a shard, ~1 core-hour each (70 s a river solve, measured), ~20 core-hours."
+}

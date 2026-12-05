@@ -2,7 +2,8 @@
 // values, under his 23 Nov ruling on derived inputs): for each of the 1,326 hands, where it stands among the hands the board
 // leaves, by holdem-eval's score (the function that decides the pot): (weaker + half the ties) / (live hands - 1); 0 for a
 // hand the board blocks; and each hand's equity against the other seat's range. Reads river data (hd-river-data.mjs's
-// records), writes each record with `rank` and `equity` added.
+// records), writes each record with `rank` and `equity` added; a record that has them already (turn records carry the
+// exact over-the-river equity, hd-turn-data.mjs) is kept as it is.
 // usage: node lab/holdem/hd-ranks.mjs <in.jsonl> <out.jsonl>
 import fs from "node:fs";
 import { boardTables, meet } from "./hd-river.mjs";
@@ -33,5 +34,5 @@ export function equitiesOf(board, ranges) {
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   const [inp, out] = process.argv.slice(2), lines = fs.readFileSync(inp, "utf8").split("\n").filter(l => l.startsWith("{"));
-  fs.writeFileSync(out, lines.map(l => { const r = JSON.parse(l); return JSON.stringify(r.board ? { ...r, rank: ranksOf(r.board), equity: equitiesOf(r.board, r.ranges) } : r); }).join("\n") + "\n");
+  fs.writeFileSync(out, lines.map(l => { const r = JSON.parse(l); return JSON.stringify(r.board && !r.equity ? { ...r, rank: ranksOf(r.board), equity: equitiesOf(r.board, r.ranges) } : r); }).join("\n") + "\n");
 }
