@@ -4,11 +4,12 @@
 // the same net trained on them (ld_value.py). If held-out error reaches ~0.005 the net is capable and ReBeL's loop targets
 // are the problem; if not, the net is.
 // usage: node lab/liars/ld-value-fit.mjs <a> <b> <dir> [states=2000] [solve=200] [explore=0.25] [nets=128,128;256,256] [epochs=300] [read=0] [passes=100] [seed=1]
+//        [out=<path>: keep the first net there] [net=<path>: skip labelling and training, read that net] [probe=200]
 import fs from "node:fs";
 import { execFileSync } from "node:child_process";
-import { hands, tree, lazyTree, solveSubgame } from "./ld-engine.mjs";
+import { hands, tree, solveSubgame } from "./ld-engine.mjs";
 import { solver } from "./ld-small.mjs";
-import { bidIndex, inputOf, mass } from "./ld-value.mjs";
+import { bidIndex, inputOf, mass, valueNet } from "./ld-value.mjs";
 import { floored, frontierOf, exploitability } from "./ld-rebel.mjs";
 import { seeded } from "../../seats.js";
 
@@ -16,8 +17,10 @@ const [a, b] = process.argv.slice(2, 4).map(Number), dir = process.argv[4];
 const opt = (k, d) => { const x = process.argv.find(y => y.startsWith(`${k}=`)); return x ? x.slice(k.length + 1) : d; };
 const H = [hands(a), hands(b)], trees = [tree(a, b, 0), tree(a, b, 1)], bids = bidIndex(trees), rng = seeded(Number(opt("seed", 1)));
 const states = Number(opt("states", 2000)), iters = Number(opt("solve", 200)), explore = Number(opt("explore", 0.25)), eps = 1e-3, t0 = Date.now();
-const full = trees.map(T => { const s = solver(T, H); for (let t = 1; t <= 1000; t++) s.step(t); return s; });
+const given = opt("net", ""), shapes = opt("nets", opt("h", "128,128")).split(";"), netPath = h => given || `${dir}/fit-net-${h.replace(/,/g, "x")}.json`;
 fs.mkdirSync(dir, { recursive: true });
+if (!given) {
+const full = trees.map(T => { const s = solver(T, H); for (let t = 1; t <= 1000; t++) s.step(t); return s; });
 const rows = [];
 while (rows.length < states) {
   const k = rows.length % 2, T = trees[k];
@@ -38,14 +41,32 @@ fs.writeFileSync(data, JSON.stringify({ bids }) + "\n" + rows.map(r => JSON.stri
 console.log(`ld-value-fit ${a}v${b}: ${rows.length} states labelled exactly (${iters}-pass solves) in ${((Date.now() - t0) / 60000).toFixed(1)} min`);
 // nets=128,128;256,256;512,512 trains each shape on the same labels (Fable 4 Dec 18:50Z: train until held-out error stops
 // falling, and report the floor)
-for (const h of opt("nets", opt("h", "128,128")).split(";")) {
+for (const h of shapes) {
   const log = execFileSync("python3", [new URL("./ld_value.py", import.meta.url).pathname, data, "--out", `${dir}/fit-net-${h.replace(/,/g, "x")}.json`, "--h", h, "--epochs", opt("epochs", "300")], { encoding: "utf8" });
   console.log(`net ${h}:\n` + log.trim().split("\n").filter(l => /epoch/.test(l)).join("\n"));
+}
+if (opt("out", "")) fs.copyFileSync(netPath(shapes[0]), opt("out", ""));
 }
 
 // read=1 (Fable 5 Dec 09:00Z, (iii)): the engine with each fitted net as its frontier, read exactly at 100 passes, depth 2:
 // with targets this close to exact, play should reach the exact cut's 0.0078 if the method is sound
-if (opt("read", "0") === "1") for (const h of opt("nets", opt("h", "128,128")).split(";")) {
-  const j = JSON.parse(fs.readFileSync(`${dir}/fit-net-${h.replace(/,/g, "x")}.json`, "utf8"));
-  console.log(`net ${h} as the frontier: engine exploitability ${exploitability(a, b, H, frontierOf(j, H, bids), { passes: Number(opt("passes", 100)), depth: 2 }).toFixed(4)}`);
+if (opt("read", "0") === "1") for (const h of given ? [given] : shapes) {
+  const j = JSON.parse(fs.readFileSync(netPath(h), "utf8")), front = frontierOf(j, H, bids);
+  // probe=k (5 Dec 12:45Z): the read gave 0.33 with a net that fits on-path states to 0.0055, so keep a uniform sample
+  // (reservoir) of the cuts the read actually asks, label them exactly, and compare the net's error there with predict-zero
+  const k = Number(opt("probe", 0)), seen = [];
+  let calls = 0;
+  const asked = (n, reach) => {
+    calls++;
+    if (seen.length < k) seen.push({ n, reach: reach.map(r => [...r]) }); else if (k) { const i = Math.floor(rng() * calls); if (i < k) seen[i] = { n, reach: reach.map(r => [...r]) }; }
+    return front(n, reach);
+  };
+  console.log(`net ${h} as the frontier: engine exploitability ${exploitability(a, b, H, asked, { passes: Number(opt("passes", 100)), depth: 2 }).toFixed(4)}`);
+  if (!k) continue;
+  let dn = 0, dz = 0, m = 0;
+  for (const { n, reach } of seen) {
+    const fl = reach.map(r => floored(r, eps)), { values } = solveSubgame(n, H, fl, { iters }), v = valueNet(j, H, bids)(n, fl);
+    for (const s of [0, 1]) { const ms = mass(H, 1 - s, fl[1 - s]) || 1; values[s].forEach((x, i) => { const d = Math.abs(v[s][i] - x) / ms, z = Math.abs(x) / ms; dn += d; dz += z; m++; }); }
+  }
+  console.log(`  probe: ${seen.length} of the read's ${calls} cut queries labelled exactly: net mean abs error ${(dn / m).toFixed(5)}, predict-zero ${(dz / m).toFixed(5)}`);
 }
