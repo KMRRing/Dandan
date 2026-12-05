@@ -1,0 +1,8 @@
+{
+  "id": "hd-turn-exact-b",
+  "script": "hd-turn-data.mjs",
+  "args": "exact {shard} {shards} {out} 20261406 bar=0.2 only=0,4,5,6,8,10,11,12,14,16,17,18",
+  "shards": 12,
+  "timeoutMin": 300,
+  "purpose": "Hold'em turn pilot's check, the 12 spots hd-turn-exact lost (10 to git failures on one machine, dandan-lab-6s4kv-23; 2 killed at the 150-minute limit, so 300 now): same spots, same solves. Read hd-turn-exact and this together with hd_turn_compare.py."
+}

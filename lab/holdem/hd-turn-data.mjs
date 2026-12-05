@@ -11,7 +11,7 @@
 // writes two lines: the spot (board, pot, behind, ranges, rank, equity, the 48 cards, the opponent masses), then the 48
 // river inputs as base64 float32 [48][5][1326]: both renormalised ranges, rank, both equities.
 // usage: node lab/holdem/hd-turn-data.mjs <shard> <spots> <first seed> | python3 lab/holdem/hd_turn_eval.py <net> <out>
-//        node lab/holdem/hd-turn-data.mjs exact <shard> <shards> <out> <first seed> [bar=0.2] [max=3000]
+//        node lab/holdem/hd-turn-data.mjs exact <shard> <shards> <out> <first seed> [bar=0.2] [max=3000] [only=i,j,…]
 //          (the targets of shard 0's first spots by exact DCFR river solves instead of the net, one spot a shard)
 import fs from "node:fs";
 import { boardTables, meet, riverTree, makeSolver, grid } from "./hd-river.mjs";
@@ -62,9 +62,10 @@ export function turnInputs(spot) {
 const args = process.argv.slice(2), opt = (k, d) => Number(args.find(x => x.startsWith(`${k}=`))?.slice(k.length + 1) ?? d);
 if (/hd-turn-data\.mjs$/.test(process.argv[1] ?? "") && args[0] === "exact") {
   // one spot a shard: shard k is the (k+1)-th spot of the pilot's shard 0, its targets by exact river solves
-  const [, shard, , out, seed0] = args, rng = seeded(Number(seed0) * 7919);
+  // only=i,j,…: shard k does spot only[k] instead (a rerun of the spots a first run lost)
+  const [, shard, , out, seed0] = args, rng = seeded(Number(seed0) * 7919), only = args.find(x => x.startsWith("only="))?.slice(5).split(",").map(Number);
   let spot;
-  for (let k = 0; k <= Number(shard); k++) spot = turnSpot(rng);
+  for (let k = 0; k <= (only ? only[Number(shard)] : Number(shard)); k++) spot = turnSpot(rng);
   const t = Date.now(), values = [new Float64Array(N), new Float64Array(N)];
   let worst = 0;
   for (const c of DECK.filter(c => !spot.board.includes(c))) {
