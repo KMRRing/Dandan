@@ -3,13 +3,13 @@
 // labelled with exact per-hand values from a full solve of its subgame at floored ranges (ld-rebel.mjs's convention), and
 // the same net trained on them (ld_value.py). If held-out error reaches ~0.005 the net is capable and ReBeL's loop targets
 // are the problem; if not, the net is.
-// usage: node lab/liars/ld-value-fit.mjs <a> <b> <dir> [states=2000] [solve=200] [explore=0.25] [nets=128,128;256,256] [epochs=300] [seed=1]
+// usage: node lab/liars/ld-value-fit.mjs <a> <b> <dir> [states=2000] [solve=200] [explore=0.25] [nets=128,128;256,256] [epochs=300] [read=0] [passes=100] [seed=1]
 import fs from "node:fs";
 import { execFileSync } from "node:child_process";
 import { hands, tree, lazyTree, solveSubgame } from "./ld-engine.mjs";
 import { solver } from "./ld-small.mjs";
 import { bidIndex, inputOf, mass } from "./ld-value.mjs";
-import { floored } from "./ld-rebel.mjs";
+import { floored, frontierOf, exploitability } from "./ld-rebel.mjs";
 import { seeded } from "../../seats.js";
 
 const [a, b] = process.argv.slice(2, 4).map(Number), dir = process.argv[4];
@@ -41,4 +41,11 @@ console.log(`ld-value-fit ${a}v${b}: ${rows.length} states labelled exactly (${i
 for (const h of opt("nets", opt("h", "128,128")).split(";")) {
   const log = execFileSync("python3", [new URL("./ld_value.py", import.meta.url).pathname, data, "--out", `${dir}/fit-net-${h.replace(/,/g, "x")}.json`, "--h", h, "--epochs", opt("epochs", "300")], { encoding: "utf8" });
   console.log(`net ${h}:\n` + log.trim().split("\n").filter(l => /epoch/.test(l)).join("\n"));
+}
+
+// read=1 (Fable 5 Dec 09:00Z, (iii)): the engine with each fitted net as its frontier, read exactly at 100 passes, depth 2:
+// with targets this close to exact, play should reach the exact cut's 0.0078 if the method is sound
+if (opt("read", "0") === "1") for (const h of opt("nets", opt("h", "128,128")).split(";")) {
+  const j = JSON.parse(fs.readFileSync(`${dir}/fit-net-${h.replace(/,/g, "x")}.json`, "utf8"));
+  console.log(`net ${h} as the frontier: engine exploitability ${exploitability(a, b, H, frontierOf(j, H, bids), { passes: Number(opt("passes", 100)), depth: 2 }).toFixed(4)}`);
 }
