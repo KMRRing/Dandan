@@ -1,0 +1,8 @@
+{
+  "id": "ch-m29-gate",
+  "script": "ch-match.mjs",
+  "args": "{shard} {shards} {out} 25 20261412 a=lab/chess/nets/g26a.json b=lab/chess/nets/g25.json sims=1600 open=6 cap=300",
+  "shards": 64,
+  "timeoutMin": 450,
+  "purpose": "Chess, g26a's gate part 1: g26a (from g25 on the window ch-g23b + ch-g24b + ch-g25 at lr x0.3, Fable 5 Dec 23:10Z; held-out loss 2.7166 against g25's 2.7272) against g25, 1,600 pairs at 1,600."
+}
