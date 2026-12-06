@@ -16,6 +16,7 @@ ap.add_argument("--frac", type=float, default=1.0, help="train on this share of 
 ap.add_argument("--arch", default="flat", choices=["flat", "perhand"], help="flat: one MLP over everything; perhand: a context "
                 "from board, pot and both ranges, then one small net shared by every hand (its cards, its range weights, the context)")
 ap.add_argument("--ctx", type=int, default=256)
+ap.add_argument("--teacher", default="", help="Fable 6 Dec 07:15Z: distil this perhand net (same inputs): train on its outputs instead of the targets, and read the error against both")
 ap.add_argument("--held", type=int, default=0, help="hold out every spot whose board and pot hash to 0 mod this (Fable 4 Dec "
                 "16:50Z: one fixed held-out set, the same across runs, never trained on); 0: a random 10%%")
 ap.add_argument("--train-jobs", default="", help="comma list: train only on spots from these jobs' files (named <job>-part-…); "
@@ -109,6 +110,14 @@ hx, hy, hr, hm, hp = tensors(rows[:cut])
 dims = [SPOT] + [int(h) for h in a.h.split(",")] + [2 * N]
 net = Net(dims) if a.arch == "flat" else PerHand(a.ctx, int(a.h.split(",")[0])); opt = torch.optim.Adam(net.parameters(), lr=a.lr); sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, a.epochs)
 train = rows[cut:][: max(1, round(len(rows[cut:]) * a.frac))]
+teacher = None
+if a.teacher:
+    j = json.load(open(a.teacher)); assert j["arch"] == "perhand" and j["dims"][0] == SPOT, "the teacher must be a perhand net on the same inputs"
+    teacher = PerHand(j["layers"][1]["out"], j["layers"][0]["out"]).eval()
+    unpack = lambda b, *shape: torch.from_numpy(np.frombuffer(base64.b64decode(b), "<f4").copy()).view(*shape)
+    with torch.no_grad():
+        for m, l in zip([m for m in teacher.modules() if isinstance(m, nn.Linear)], j["layers"]): m.weight.copy_(unpack(l["w"], l["out"], l["in"])); m.bias.copy_(unpack(l["b"], l["out"]))
+        for m, v in zip([m for m in teacher.modules() if isinstance(m, nn.PReLU)], j["prelu"]): m.weight.fill_(v)
 zero = ((hy.abs() * hm).sum() / hm.sum()).item(), ((hy.abs() * hm * hp[:, None] / BB).sum() / hm.sum()).item()
 print(f"hd_river_net: {len(rows)} spots, {len(train)} to train (x24 suit permutations), {cut} held out; {a.arch} net, {sum(p.numel() for p in net.parameters()):,} weights; "
       f"predicting zero would be off by {zero[0]:.4f} pot ({zero[1]:.3f} bb) on the held-out spots", flush=True)
@@ -127,6 +136,8 @@ for e in range(a.epochs):
         x, y, r, m, _ = tensors(train[s:s + a.batch], "random")
         if a.on_range:
             w = r.view(-1, 2, N); m = m * ((w / w.amax(2, keepdim=True).clamp_min(1e-30)).reshape(-1, 2 * N) > 1e-3).float()
+        if teacher is not None:
+            with torch.no_grad(): y = teacher(x, r)
         loss = ((net(x, r) - y).abs() * m).sum() / m.sum().clamp_min(1)
         opt.zero_grad(); loss.backward(); opt.step()
     sched.step()
@@ -145,6 +156,8 @@ with torch.no_grad():
     split = {"weightedPot": (d * w).sum() / w.sum(), "zeroWeightedPot": (z * w).sum() / w.sum(),
              "onRangePot": (d * on).sum() / on.sum(), "zeroOnRangePot": (z * on).sum() / on.sum(), "onRangeShare": on.sum() / hm.sum(),
              "offRangePot": (d * (hm - on)).sum() / (hm - on).sum().clamp_min(1)}
+    if teacher is not None:                                             # the student against its teacher, and the teacher against the targets
+        t = teacher(hx, hr); split["vsTeacherWeightedPot"] = ((net(hx, hr) - t).abs() * w).sum() / w.sum(); split["teacherWeightedPot"] = ((t - hy).abs() * w).sum() / w.sum()
     split = {k: round(v.item(), 5) for k, v in split.items()}
     # by pot (Fable 5 Dec 21:10Z: where the bias sits). Every spot starts 100 bb deep, so stack-to-pot is (100 - pot/2) / pot,
     # a function of the pot: one breakdown serves both
