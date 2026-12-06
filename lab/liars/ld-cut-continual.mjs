@@ -37,11 +37,15 @@ const cut = (n, reach) => {
     return x.map(y => y * mass(1 - s, reach[1 - s]));
   });
 };
+// starter=s out=<path> (6 Dec 20:35Z): one starter alone, its result written as a line, so the fleet can split a read that
+// outruns GitHub's 350 minutes (2v1's exact floor did)
+const one = process.argv.find(y => y.startsWith("starter=")), outPath = process.argv.find(y => y.startsWith("out="))?.slice(4);
 let e = 0;
-for (const s of [0, 1]) {
+for (const s of one ? [Number(one.slice(8))] : [0, 1]) {
   const T = tree(a, b, s), sig = continualStrategy(T, H, passes, { depth, frontier: cut });
-  const x = (bestResponse(T, H, 0, sig) + bestResponse(T, H, 1, sig)) / 2; e += x / 2;
+  const x = (bestResponse(T, H, 0, sig) + bestResponse(T, H, 1, sig)) / 2; e += x / (one ? 1 : 2);
   console.log(`  starter ${s}: ${x.toFixed(4)} (${((Date.now() - t0) / 60000).toFixed(0)} min)`);
+  if (outPath) fs.appendFileSync(outPath, JSON.stringify({ a, b, depth, passes, inner, starter: s, exploitability: x, min: Math.round((Date.now() - t0) / 60000) }) + "\n");
 }
 if (net) console.log(`  net error at the cuts (own-range weighted, normalised): ${(size.e / size.n).toFixed(5)}; seat bias ${(size.bias / size.n).toFixed(5)}, rest ${(size.rest / size.n).toFixed(5)}; signed bias for the seat to act at the cut ${(size.bySeat[0][0] / size.bySeat[0][1]).toFixed(5)}, the other ${(size.bySeat[1][0] / size.bySeat[1][1]).toFixed(5)}`);
 console.log(`ld-cut-continual ${a}v${b}: depth ${depth}, ${passes} passes, floored cuts (ε ${eps}, inner ${inner}, noise ${opt("noise", 0)}${net ? `, ${netPath} ${comp}` : ""}): exploitability ${e.toFixed(4)}`);

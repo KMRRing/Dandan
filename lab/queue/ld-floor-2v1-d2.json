@@ -1,0 +1,8 @@
+{
+  "id": "ld-floor-2v1-d2",
+  "script": "ld-floor.mjs",
+  "args": "{shard} {shards} {out} 2 1 passes=50 inner=100 depth=2",
+  "shards": 2,
+  "timeoutMin": 720,
+  "purpose": "Liar's Dice 2v1 exact-cut floor at depth 2 (Fable 6 Dec 15:20Z, 19:23Z: depths compared at one pass setting, 50 passes, inner 100), one starter a shard: the 100/200 reads hit GitHub's 350-minute limit before either starter finished, so the floor runs on the Liar's Dice third of the fleet. It decides the depth for the 2v1 net."
+}
