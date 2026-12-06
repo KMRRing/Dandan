@@ -67,9 +67,16 @@ export function valueNet(j, H, bids) {
     for (let o = 0; o < l.n; o++) { let s = l.b[o]; for (let i = 0; i < l.k; i++) s += l.w[o * l.k + i] * h[i]; y[o] = li < layers.length - 1 && s < 0 ? 0 : s; }
     return y;
   }, x);
+  // twopart (ld_value.py --twopart): each seat's value, then per-hand deviations taken to mean zero over the seat's range,
+  // which the input carries (each seat's range weights, summing to 1, at its end)
+  const two = j.kind === "twopart";
   const withInput = (x, reach) => {
-    const y = forward(x), n0 = H[0].length;
-    return [0, 1].map(s => { const m = mass(H, 1 - s, reach[1 - s]); return Array.from(y.subarray(s ? n0 : 0, s ? n0 + H[1].length : n0), v => v * m); });
+    const out = forward(x), n0 = H[0].length, NH = n0 + H[1].length, y = two ? out.subarray(2) : out, q0 = x.length - NH;
+    return [0, 1].map(s => {
+      const m = mass(H, 1 - s, reach[1 - s]), at = s ? n0 : 0, n = s ? H[1].length : n0, d = y.subarray(at, at + n);
+      const shift = two ? out[s] - d.reduce((t, v, i) => t + v * x[q0 + at + i], 0) : 0;
+      return Array.from(d, v => (v + shift) * m);
+    });
   };
   return Object.assign((n, reach) => withInput(inputOf(n, reach, H, bids), reach), { withInput });
 }

@@ -6,6 +6,7 @@
 // usage: node lab/liars/ld-value-fit.mjs <a> <b> <dir> [states=2000] [solve=200] [explore=0.25] [nets=128,128;256,256] [epochs=300] [read=0] [passes=100] [seed=1]
 //        [out=<path>: keep the first net there] [net=<path>: skip labelling and training, read that net] [probe=200] [cuts=0]
 //        [init=<net>: warm start] [dagger=R per=6000: R rounds on the net-driven read's own cut queries]
+//        [twopart=1 hw=10: ld_value.py --twopart --head-weight hw]
 import fs from "node:fs";
 import { execFileSync } from "node:child_process";
 import { hands, tree, solveSubgame, continualStrategy } from "./ld-engine.mjs";
@@ -18,7 +19,7 @@ const [a, b] = process.argv.slice(2, 4).map(Number), dir = process.argv[4];
 const opt = (k, d) => { const x = process.argv.find(y => y.startsWith(`${k}=`)); return x ? x.slice(k.length + 1) : d; };
 const H = [hands(a), hands(b)], trees = [tree(a, b, 0), tree(a, b, 1)], bids = bidIndex(trees), rng = seeded(Number(opt("seed", 1)));
 const states = Number(opt("states", 2000)), iters = Number(opt("solve", 200)), explore = Number(opt("explore", 0.25)), eps = 1e-3, t0 = Date.now();
-const train = (h, out, init) => execFileSync("python3", [new URL("./ld_value.py", import.meta.url).pathname, `${dir}/fit.jsonl`, "--out", out, "--h", h, "--epochs", opt("epochs", "300"), ...(init ? ["--init", init] : [])], { encoding: "utf8" })
+const train = (h, out, init) => execFileSync("python3", [new URL("./ld_value.py", import.meta.url).pathname, `${dir}/fit.jsonl`, "--out", out, "--h", h, "--epochs", opt("epochs", "300"), ...(init ? ["--init", init] : []), ...(opt("twopart", "0") === "1" ? ["--twopart", "--head-weight", opt("hw", "10")] : [])], { encoding: "utf8" })
   .trim().split("\n").filter(l => /epoch/.test(l)).slice(-1).join("\n");
 const given = opt("net", ""), shapes = opt("nets", opt("h", "128,128")).split(";"), netPath = h => given || `${dir}/fit-net-${h.replace(/,/g, "x")}.json`;
 fs.mkdirSync(dir, { recursive: true });
@@ -57,7 +58,7 @@ if (K) {
   console.log(`ld-value-fit: ${cutRows.length} cut states sampled from an exact-cut read's ${calls} queries (${((Date.now() - t0) / 60000).toFixed(1)} min so far)`);
 }
 const data = `${dir}/fit.jsonl`;
-fs.writeFileSync(data, JSON.stringify({ bids }) + "\n" + rows.map(r => JSON.stringify(r)).join("\n") + "\n");
+fs.writeFileSync(data, JSON.stringify({ bids, n0: H[0].length }) + "\n" + rows.map(r => JSON.stringify(r)).join("\n") + "\n");
 console.log(`ld-value-fit ${a}v${b}: ${rows.length} states labelled exactly (${pathStates} on the path) (${iters}-pass solves) in ${((Date.now() - t0) / 60000).toFixed(1)} min`);
 // nets=128,128;256,256;512,512 trains each shape on the same labels (Fable 4 Dec 18:50Z: train until held-out error stops
 // falling, and report the floor)
