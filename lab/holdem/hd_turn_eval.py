@@ -16,7 +16,7 @@ HOLDS = CARDS.T.bool()                                                  # [52][1
 def river_net(path):
     """The perhand river net from its JSON: context from the spot, then one small net per hand."""
     j = json.load(open(path))
-    assert j.get("arch") == "perhand" and not j.get("hist"), "hd_turn_eval.py reads perhand river nets without histograms (yet)"
+    assert j.get("arch") == "perhand", "hd_turn_eval.py reads perhand river nets"
     unpack = lambda s, *shape: torch.from_numpy(np.frombuffer(base64.b64decode(s), "<f4").copy()).view(*shape)
     lin = []
     for l in j["layers"]:
@@ -29,13 +29,13 @@ def river_net(path):
     def forward(x, r):
         B, c = x.shape[0], ctx(x)
         rr = x[:, 54:54 + 2 * N].view(B, 2, N).transpose(1, 2)
-        o = [x[:, 54 + 2 * N:].view(B, own, N).transpose(1, 2)] if own else []
+        o = [x[:, 54 + 2 * N:54 + (2 + own) * N].view(B, own, N).transpose(1, 2)] if own else []
         h = torch.cat([CARDS.expand(B, N, 52), rr, *o, c[:, None, :].expand(B, N, c.shape[1])], 2)
         v = hand(h).transpose(1, 2).reshape(B, 2 * N)
         return v - 0.5 * (r * v).sum(1, keepdim=True)
-    return forward, own
+    return forward, own, j.get("hist", 0)
 
-net, own = river_net(sys.argv[1])
+net, own, HB = river_net(sys.argv[1])
 blocks = {3: [2, 3, 4], 2: [3, 4], 1: [2], 0: []}[own]                  # which of the [rank, eq0, eq1] inputs the net takes
 out = open(sys.argv[2], "w")
 lines = iter(sys.stdin)
@@ -48,7 +48,9 @@ for head in lines:
     board[:, spot["board"]] = 1; board[torch.arange(C), cards] = 1
     pb = torch.tensor([[spot["pot"] / STACK, spot["behind"] / STACK]]).expand(C, 2)
     r = buf[:, :2].reshape(C, 2 * N)
-    x = torch.cat([board, pb, r, buf[:, blocks].reshape(C, len(blocks) * N)], 1)
+    # each seat's range mass in HB equity bins on that river card (hd_river_net.py --hist), from the same inputs
+    hist = [torch.stack([torch.bincount(torch.clamp((buf[c, 3 + s] * HB).long(), max=HB - 1), weights=buf[c, s], minlength=HB) for c in range(C)]) for s in (0, 1)] if HB else []
+    x = torch.cat([board, pb, r, buf[:, blocks].reshape(C, len(blocks) * N), *hist], 1)
     with torch.no_grad(): v = net(x, r).view(C, 2, N)                    # pot-normalised, at the renormalised ranges
     m = torch.tensor(spot["m"]).T                                       # [C][2]: each seat's mass the card leaves
     keep = ~HOLDS[cards]                                                # [C][N]: hands that don't hold the card
