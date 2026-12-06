@@ -1,0 +1,27 @@
+name: Hold'em run
+# A Hold'em lab script that needs torch beside node, on one GitHub runner (Fable 6 Dec 11:15Z: the turn re-solve's
+# refresh schedules and leaf nets are read here, not on the fleet). Output goes to the log and the step summary.
+on:
+  workflow_dispatch:
+    inputs:
+      script: { description: "Script in lab/holdem (hd-turn-solve.mjs)", required: true, default: "hd-turn-solve.mjs" }
+      args: { description: "Arguments", required: true, default: "lab/holdem/nets/turn-123-small.json spots=2 ks=1,5/0.2,10/0.2" }
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Run
+        env: { SCRIPT: "${{ inputs.script }}", ARGS: "${{ inputs.args }}" }
+        run: |
+          case "$SCRIPT" in hd-turn-solve.mjs) ;; *) echo "not a whitelisted script"; exit 1;; esac
+          case "$ARGS" in *[\;\&\|\`\$\<\>]*) echo "bad args"; exit 1;; esac
+          pip install -q numpy torch --index-url https://download.pytorch.org/whl/cpu
+          set -o pipefail
+          node "lab/holdem/$SCRIPT" $ARGS | tee "$RUNNER_TEMP/out.txt"
+          { echo '```'; cat "$RUNNER_TEMP/out.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"

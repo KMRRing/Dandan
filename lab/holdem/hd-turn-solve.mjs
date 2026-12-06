@@ -3,7 +3,9 @@
 // values are refreshed every k passes from both seats' reaches on the current strategies; between refreshes a leaf keeps
 // its normalised values, scaled by the other seat's current mass. The root's exploitability is read with the leaves
 // valued afresh at the average strategies.
-// usage: node lab/holdem/hd-turn-solve.mjs <net.json> [spots=3] [seed=20261420] [ks=1,5,10,20] [iters=200] [grid=2/1]
+// A schedule k/f (Fable 6 Dec 11:15Z) refreshes every k passes and then every pass for the last share f of them: DCFR's
+// average leans on the late iterates, so staleness should matter most there.
+// usage: node lab/holdem/hd-turn-solve.mjs <net.json> [spots=3] [seed=20261420] [ks=1,5,10,20,5/0.2] [iters=200]
 import { spawn } from "node:child_process";
 import readline from "node:readline";
 import { boardTables, riverTree, makeSolver, grid } from "./hd-river.mjs";
@@ -43,7 +45,7 @@ export function leafServer(net) {
 }
 
 /** Solve a turn spot { board, pot, behind, ranges (over 1,326) }: refresh leaves every k passes; returns exploitability (bb). */
-export async function turnSolve(server, spot, { k = 10, iters = 200, taper = k2 => [2][k2] ?? 1 } = {}) {
+export async function turnSolve(server, spot, { k = 10, last = 0, iters = 200, taper = k2 => [2][k2] ?? 1 } = {}) {
   const tab = boardTables(spot.board, DECK), rs = spot.ranges.map(r => Float64Array.from(tab.live, i => r[i]));
   const tree = riverTree({ pot: spot.pot, behind: spot.behind, sizes: (lo, hi, k2) => grid(lo, hi, taper(k2)) });
   const leaves = [];
@@ -58,7 +60,7 @@ export async function turnSolve(server, spot, { k = 10, iters = 200, taper = k2 
     at.forEach((l, i) => { l.t.v = v[i].map(vs => Float64Array.from(tab.live, j => vs[j])); });
   };
   const t0 = Date.now();
-  for (let t = 1; t <= iters; t++) { if ((t - 1) % k === 0) await refresh(false); s.run(rs, t, t); }
+  for (let t = 1; t <= iters; t++) { if ((t - 1) % k === 0 || t > iters * (1 - last)) await refresh(false); s.run(rs, t, t); }
   const solveMs = Date.now() - t0;
   await refresh(true);
   return { exploitability: s.exploit(rs).exploitability / 100, leaves: leaves.length, refreshes: evals - 1, ms: solveMs };
@@ -66,12 +68,15 @@ export async function turnSolve(server, spot, { k = 10, iters = 200, taper = k2 
 
 if (/hd-turn-solve\.mjs$/.test(process.argv[1] ?? "")) {
   const args = process.argv.slice(2), opt = (k, d) => args.find(x => x.startsWith(`${k}=`))?.slice(k.length + 1) ?? d;
-  const server = leafServer(args[0]), rng = seeded(Number(opt("seed", 20261420))), ks = opt("ks", "1,5,10,20").split(",").map(Number);
+  const server = leafServer(args[0]), rng = seeded(Number(opt("seed", 20261420))), ks = opt("ks", "1,5,10,20").split(",");
   for (let i = 0; i < Number(opt("spots", 3)); i++) {
     const spot = turnSpot(rng);
     server.board(spot.board);
     const row = [];
-    for (const k of ks) { const r = await turnSolve(server, spot, { k, iters: Number(opt("iters", 200)) }); row.push(`k ${k}: ${r.exploitability.toFixed(4)} bb, ${r.refreshes} refreshes, ${(r.ms / 1000).toFixed(1)} s`); }
+    for (const ks1 of ks) {
+      const [k, last = 0] = ks1.split("/").map(Number), r = await turnSolve(server, spot, { k, last, iters: Number(opt("iters", 200)) });
+      row.push(`k ${ks1}: ${r.exploitability.toFixed(4)} bb, ${r.refreshes} refreshes, ${(r.ms / 1000).toFixed(1)} s`);
+    }
     console.log(`spot ${i}: board ${spot.board}, pot ${spot.pot / 100} bb: ${row.join("; ")}`);
   }
   server.close();
