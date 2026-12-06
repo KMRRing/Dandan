@@ -1,0 +1,8 @@
+{
+  "id": "ch-r26w-arasan3",
+  "script": "ch-match.mjs",
+  "args": "{shard} {shards} {out} 10 20261416 a=lab/chess/nets/g26wa.json b=arasan:3 sims=610 open=6 cap=600",
+  "shards": 32,
+  "timeoutMin": 450,
+  "purpose": "Chess, g26wa's gate part 2: Arasan level 3 with g26wa at 610 simulations (equal time to the best at 1,600), 320 pairs, against g26a 0.724 and g25 0.720."
+}
