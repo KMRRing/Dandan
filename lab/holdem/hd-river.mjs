@@ -125,6 +125,9 @@ export function makeSolver(tree, tab, { scheme = "cfr+" } = {}) {
   const terminal = (t, me, r, out) => {
     // a re-solving gadget's way out: its player takes the values it had (already counterfactual); the other side gets 0
     if (t.kind === "value") { if (me === t.who) out.set(t.v); else out.fill(0); return; }
+    // a depth-limited street's cut (hd-turn-solve.mjs): a value net's per-hand values for the other's range normalised,
+    // a fraction of the pot, kept in t.v; counterfactual values are linear in the other's range, so scale by its mass
+    if (t.kind === "net") { let m = 0; for (let h = 0; h < H; h++) m += r[h]; const k = 2 * t.put[0] * m, v = t.v[me]; for (let h = 0; h < H; h++) out[h] = v[h] * k; return; }
     meet(t.kind, r, tab, out);
     // whoever folds loses what they put in; at a showdown the pot is level, so the stake is either side's share
     const amt = t.kind === "fold" ? (t.loser === me ? -1 : 1) * t.put[t.loser] : t.put[1 - me];
@@ -231,6 +234,18 @@ export function makeSolver(tree, tab, { scheme = "cfr+" } = {}) {
       return { br, exploitability: (br[0] + br[1]) / 2 };
     },
     average: n => strategy(n, n.sum, new Float64Array(n.acts.length * H)),
+    /** Both seats' reaches at every leaf of `kind`, on the current strategies (regrets) or the average: visit(t, r0, r1). */
+    reaches(rs, { average = false, kind = "net" } = {}, visit) {
+      const walk = (n, r0, r1) => {
+        if (!n.acts) { if (n.kind === kind) visit(n, r0, r1); return; }
+        const A = n.acts.length, st = strategy(n, average ? n.sum : n.reg, new Float64Array(A * H));
+        for (let a = 0; a < A; a++) {
+          const r = Float64Array.from(n.p ? r1 : r0, (x, h) => x * st[a * H + h]);
+          n.p ? walk(n.kids[a], r0, r) : walk(n.kids[a], r, r1);
+        }
+      };
+      walk(tree.root, rs[0], rs[1]);
+    },
     /** A terminal's values for `me` against reach `r`, into `out` (for walks outside the solver, e.g. hd-river-br.mjs). */
     leaf: (t, me, r, out) => terminal(t, me, r, out),
     /** Best-response values for `me` at the tree's root against the other's reach `r`, into `out`. */
