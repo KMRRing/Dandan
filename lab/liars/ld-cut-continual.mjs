@@ -7,7 +7,7 @@
 // At every cut, the net's error e = net - exact (normalised) splits into each seat's bias (e's mean over that seat's hands,
 // weighted by its own floored range: the cut's value as a whole) and the rest (how value is spread over hands); the cut is
 // read as exact + full e, exact + bias alone, or exact + the rest alone, and the mean sizes of each part are printed.
-// usage: node lab/liars/ld-cut-continual.mjs <a> <b> [passes=100] [inner=200] [eps=1e-3] [noise=0] [seed=1] [net=<path> comp=full]
+// usage: node lab/liars/ld-cut-continual.mjs <a> <b> [passes=100] [inner=200] [eps=1e-3] [noise=0] [seed=1] [net=<path> comp=full] [depth=2]
 import { hands, tree, solveSubgame, continualStrategy } from "./ld-engine.mjs";
 import { bestResponse } from "./ld-small.mjs";
 import { seeded } from "../../seats.js";
@@ -15,6 +15,7 @@ import fs from "node:fs";
 import { bidIndex, valueNet } from "./ld-value.mjs";
 const [a, b] = process.argv.slice(2, 4).map(Number), opt = (k, d) => { const x = process.argv.find(y => y.startsWith(`${k}=`)); return x ? Number(x.slice(k.length + 1)) : d; };
 const H = [hands(a), hands(b)], passes = opt("passes", 100), inner = opt("inner", 200), eps = opt("eps", 1e-3), t0 = Date.now();
+const depth = opt("depth", 2);   // depth=3, 4 (Fable 6 Dec 09:15Z): is deeper re-solving less sensitive to the frontier's error?
 const noise = opt("noise", 0) * Math.sqrt(Math.PI / 2), rng = seeded(opt("seed", 1));
 const gauss = () => Math.sqrt(-2 * Math.log(1 - rng())) * Math.cos(2 * Math.PI * rng());
 const mass = (s, r) => r.reduce((t, x, h) => t + x * H[s][h].p, 0);
@@ -38,9 +39,9 @@ const cut = (n, reach) => {
 };
 let e = 0;
 for (const s of [0, 1]) {
-  const T = tree(a, b, s), sig = continualStrategy(T, H, passes, { depth: 2, frontier: cut });
+  const T = tree(a, b, s), sig = continualStrategy(T, H, passes, { depth, frontier: cut });
   const x = (bestResponse(T, H, 0, sig) + bestResponse(T, H, 1, sig)) / 2; e += x / 2;
   console.log(`  starter ${s}: ${x.toFixed(4)} (${((Date.now() - t0) / 60000).toFixed(0)} min)`);
 }
 if (net) console.log(`  net error at the cuts (own-range weighted, normalised): ${(size.e / size.n).toFixed(5)}; seat bias ${(size.bias / size.n).toFixed(5)}, rest ${(size.rest / size.n).toFixed(5)}; signed bias for the seat to act at the cut ${(size.bySeat[0][0] / size.bySeat[0][1]).toFixed(5)}, the other ${(size.bySeat[1][0] / size.bySeat[1][1]).toFixed(5)}`);
-console.log(`ld-cut-continual ${a}v${b}: depth 2, ${passes} passes, floored cuts (ε ${eps}, inner ${inner}, noise ${opt("noise", 0)}${net ? `, ${netPath} ${comp}` : ""}): exploitability ${e.toFixed(4)}`);
+console.log(`ld-cut-continual ${a}v${b}: depth ${depth}, ${passes} passes, floored cuts (ε ${eps}, inner ${inner}, noise ${opt("noise", 0)}${net ? `, ${netPath} ${comp}` : ""}): exploitability ${e.toFixed(4)}`);
