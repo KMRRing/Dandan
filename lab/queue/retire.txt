@@ -110,3 +110,4 @@ mj-b1-12
 hn-b0-noise  # 7 Dec 12:15Z: requeued as hn-b0-noise2 in shards under an hour (Fable 11:38Z)
 hn-b0-medium  # 7 Dec 12:15Z: requeued as hn-b0-medium2 in shards under an hour (Fable 11:38Z)
 hn-b0-easy  # 7 Dec 12:15Z: requeued as hn-b0-easy2 in shards under an hour (Fable 11:38Z)
+ld-late-2v1-r3  # 7 Dec 17:00Z: retired, suspected of running machines out of memory (ops, LEDGER b882622cf); a shard grew past 1 GB locally
