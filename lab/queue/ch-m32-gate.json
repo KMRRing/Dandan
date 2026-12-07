@@ -1,0 +1,8 @@
+{
+  "id": "ch-m32-gate",
+  "script": "ch-match.mjs",
+  "args": "{shard} {shards} {out} 25 20261422 a=lab/chess/nets/g28.json b=lab/chess/nets/g27.json sims=1600 open=6 cap=300",
+  "shards": 64,
+  "timeoutMin": 450,
+  "purpose": "Chess, g28's gate part 1: g28 (from g27 on ch-g26 + ch-g26b + ch-g27 at lr 9e-5; held-out 2.7124 against its start 2.7258) against the best, g27, 1,600 pairs at 1,600."
+}
