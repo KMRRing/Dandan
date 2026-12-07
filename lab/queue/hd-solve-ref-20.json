@@ -1,0 +1,8 @@
+{
+  "id": "hd-solve-ref-20",
+  "script": "hd-solve-ref.mjs",
+  "args": "{shard} {shards} {out} 5 20261459 passes=20 floor=1e-9",
+  "shards": 40,
+  "timeoutMin": 30,
+  "purpose": "Hold'em step 1, code parity (Fable 17:48Z): the same 200 spots as hd-solve-ref-200 (same seed), JS DCFR for exactly 20 passes with the 1e-9 floor; hd-solve-check.yml then needs <= 1e-3 bb and >= 99% top action on all 200. ~30 s a spot."
+}
