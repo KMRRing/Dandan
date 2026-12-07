@@ -1,0 +1,8 @@
+{
+  "id": "ch-g27c",
+  "script": "ch-selfplay.mjs",
+  "args": "{shard} {shards} {out} 240 20261426 net=lab/chess/nets/g27.json sims=1600 cap=300 keep=16 noise=0.4",
+  "shards": 160,
+  "timeoutMin": 720,
+  "purpose": "Chess, g27 self-play cut fine (160 shards x 240 games = 38,400) so every idle core has a shard: Korbi 7 Dec 10:07 local saw most of the fleet idle; Hold'em waits on the A30 and Liar's Dice's next fleet work isn't ready, and 64-shard jobs left most cores without work."
+}
