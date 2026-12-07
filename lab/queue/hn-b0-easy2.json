@@ -1,0 +1,8 @@
+{
+  "id": "hn-b0-easy2",
+  "script": "hn-bench.mjs",
+  "args": "{shard} {shards} {out} 10 20261457 A=easy B=hard",
+  "shards": 48,
+  "timeoutMin": 120,
+  "purpose": "Hanse phase 0 (Korbi 7 Dec 13:09 local: an engine for Hanse, four players with trading; Hold'em's parked quarter): the floor: Codex's Easy against Hard (Hanse has no list of legal moves to draw from at random yet; the learned engine's move list will give one). Duplicate deals, 10 a shard, so a shard turns over in under an hour on the fleet (Fable 11:38Z) (50 games, Hard ~13 s a game here)."
+}

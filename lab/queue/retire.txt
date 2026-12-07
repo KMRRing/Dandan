@@ -107,3 +107,6 @@ mj-b1-09
 mj-b1-10
 mj-b1-11
 mj-b1-12
+hn-b0-noise  # 7 Dec 12:15Z: requeued as hn-b0-noise2 in shards under an hour (Fable 11:38Z)
+hn-b0-medium  # 7 Dec 12:15Z: requeued as hn-b0-medium2 in shards under an hour (Fable 11:38Z)
+hn-b0-easy  # 7 Dec 12:15Z: requeued as hn-b0-easy2 in shards under an hour (Fable 11:38Z)

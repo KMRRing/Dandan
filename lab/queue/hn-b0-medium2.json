@@ -1,0 +1,8 @@
+{
+  "id": "hn-b0-medium2",
+  "script": "hn-bench.mjs",
+  "args": "{shard} {shards} {out} 10 20261456 A=medium B=hard",
+  "shards": 96,
+  "timeoutMin": 120,
+  "purpose": "Hanse phase 0 (Korbi 7 Dec 13:09 local: an engine for Hanse, four players with trading; Hold'em's parked quarter): Codex's Medium against Hard, the step a hand-built plan is worth. Duplicate deals, 10 a shard, so a shard turns over in under an hour on the fleet (Fable 11:38Z) (50 games, Hard ~13 s a game here)."
+}
