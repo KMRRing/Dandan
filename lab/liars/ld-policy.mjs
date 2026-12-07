@@ -32,7 +32,9 @@ export function policyNet(j, H, bids) {
     for (let o = 0; o < l.n; o++) { let s = l.b[o]; for (let i = 0; i < l.k; i++) s += l.w[o * l.k + i] * h[i]; y[o] = li < layers.length - 1 && s < 0 ? 0 : s; }
     return y;
   }, x);
-  const cache = new Map();
+  // weak, so a round's lazily grown tree (ld-engine.mjs lazyTree) can go once its round is over: a Map kept every node of every
+  // round a shard played, and ld-late-labels grew past 1 GB in 3 minutes (7 Dec 2026, ops saw fleet machines drop)
+  const cache = new WeakMap();
   // the blueprint is a strategy of the round, so it can't depend on ranges the search moves: it sees the public state with
   // the ranges the blueprint's own play implies, approximated by uniform ranges (the net then learns the round's average)
   return Object.assign((n, h) => {

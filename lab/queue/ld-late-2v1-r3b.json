@@ -1,0 +1,8 @@
+{
+  "id": "ld-late-2v1-r3b",
+  "script": "ld-late-labels.mjs",
+  "args": "{shard} {shards} {out} 2 1 blueprint=lab/liars/nets/2v1-p11.json rows=30 cap=50000 iters=200 seed=6",
+  "shards": 40,
+  "timeoutMin": 75,
+  "purpose": "Liar's Dice 2v1 exact late labels again, after the memory fix (ld-policy.mjs's node cache was a Map holding every round's tree: a shard grew past 1 GB in 3 min locally; with a WeakMap it peaks ~430 MB on the same rows). 40 shards first, 1,200 labels, to watch the fleet before more (ops 16:42Z: machines dropped after ld-late-2v1-r3)."
+}
