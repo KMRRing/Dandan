@@ -1,0 +1,8 @@
+{
+  "id": "ld-gate-r1-h2h",
+  "script": "ld-match.mjs",
+  "args": "{shard} {shards} {out} 10 20261431 a=2 b=1 level=engine blueprint=lab/liars/nets/2v1-p11.json vnet=lab/liars/nets/2v1-rebel1.json passes=100 rpasses=30 rtop=8",
+  "shards": 64,
+  "timeoutMin": 240,
+  "purpose": "Liar's Dice 2v1 net gate, head-to-head: the engine over 2v1-rebel1 against today's Modicum engine, both re-solving every decision in lockstep, seats swapped on each deal, 640 pairs; pass at no worse than -2 SE."
+}

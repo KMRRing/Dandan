@@ -6,7 +6,8 @@
 // usage: node lab/liars/ld-round.mjs <a> <b> <rounds> [seed=1] [blueprint=<policy net>|uniform] [passes=30] [top=0]
 import fs from "node:fs";
 import { pathToFileURL } from "node:url";
-import { hands, lazyTree, BIASES, payoffMatrix } from "./ld-engine.mjs";
+import { hands, lazyTree, BIASES, payoffMatrix, solveSubgame } from "./ld-engine.mjs";
+import { frontierOf } from "./ld-rebel.mjs";
 import { roll } from "./codex/boast-rules.js";
 import { OPTS } from "./ld-small.mjs";
 import { policyNet } from "./ld-policy.mjs";
@@ -18,7 +19,7 @@ import { buildSubgame, resolve } from "./ld-resolve.mjs";
  *  outside opponent: the engine still re-solves that seat's turn, for both seats' ranges and the protected values; it also
  *  gets the public ranges). `continuation(n)` is the blueprint's own payoff matrix from n on, both seats on it (seat 0's
  *  value, hands i x j): the look-ahead of gate 3's exploiter (Fable 2 Dec 08:00Z). */
-export function makePlayer({ a, b, blueprint = "uniform", passes = 30, top = 0, bare = false }) {
+export function makePlayer({ a, b, blueprint = "uniform", passes = 30, top = 0, bare = false, net = "", depth = 2 }) {
   const H = [hands(a), hands(b)];
   const blue = blueprint === "uniform" ? Object.assign(n => n.acts.map(() => 1 / n.acts.length), { markov: true }) : (j => policyNet(j, H, j.bids))(JSON.parse(fs.readFileSync(blueprint, "utf8")));
   const memo = [0, 1].map(() => Object.fromEntries(Object.keys(BIASES).map(k => [k, new Map()])));
@@ -27,12 +28,18 @@ export function makePlayer({ a, b, blueprint = "uniform", passes = 30, top = 0, 
   const plain = new Map();
   // bare: the blueprint plays as it stands, no re-solving (Fable 3 Dec 16:30Z: is the 5×5 leak the blueprint's or the
   // re-solve's?); the ranges still follow its strategy, so an exploiter at the table reads them as usual
-  const decide = bare ? n => ({ strategy: H[n.who].map((_, h) => blue(n, h)), next: [] }) : (n, ranges, protect) => resolve(buildSubgame(n, H, blue, memo[n.who], { top }), H, ranges, protect, passes);
+  // net (Fable 7 Dec 01:28Z, route (c)): depth-limited re-solves with a value net at the cuts instead of Modicum's
+  // blueprint leaves; the gadget protects as before, the blueprint stays for continuation() (the exploiters' look-ahead)
+  const frontier = net ? (j => frontierOf(j, H, j.bids))(JSON.parse(fs.readFileSync(net, "utf8"))) : null;
+  const solve = (n, ranges, protect, p) => frontier
+    ? solveSubgame(n, H, ranges, { iters: p, depth, frontier, protect })
+    : resolve(buildSubgame(n, H, blue, memo[n.who], { top }), H, ranges, protect, p);
+  const decide = bare ? n => ({ strategy: H[n.who].map((_, h) => blue(n, h)), next: [] }) : (n, ranges, protect) => solve(n, ranges, protect, passes);
   return {
     H,
     continuation: n => payoffMatrix(n, H, blue, 0, BIASES.blueprint, plain, blue.markov === true),
     /** The engine's re-solve at `n` (its strategy per hand, and the values it protects below each action). */
-    resolveAt: (n, ranges, protect, p = passes) => resolve(buildSubgame(n, H, blue, memo[n.who], { top }), H, ranges, protect, p),
+    resolveAt: (n, ranges, protect, p = passes) => solve(n, ranges, protect, p),
     round(rng, starter, onDecision, { cups = [roll(rng, OPTS).slice(0, a), roll(rng, OPTS).slice(0, b)], choose = null } = {}) {
       const T = lazyTree(a, b, starter), hand = cups.map((d, s) => index[s].get(keyOf(d)));
       let n = T.root, ranges = H.map(hs => hs.map(() => 1)), protect = null;

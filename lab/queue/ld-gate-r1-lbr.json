@@ -1,0 +1,8 @@
+{
+  "id": "ld-gate-r1-lbr",
+  "script": "ld-match.mjs",
+  "args": "{shard} {shards} {out} 10 20261430 a=2 b=1 level=lbr blueprint=lab/liars/nets/2v1-p11.json vnet=lab/liars/nets/2v1-rebel1.json passes=100",
+  "shards": 64,
+  "timeoutMin": 240,
+  "purpose": "Liar's Dice 2v1 net gate (Fable 7 Dec 01:28Z, 07:32Z): LBR (p11 look-ahead) against the engine over 2v1-rebel1 (depth-2 re-solves, the net at the cuts, 100 passes), 640 pairs; the same deals as ld-gate-mod-lbr."
+}

@@ -10,6 +10,7 @@
 // level=lbr2 (Fable 2 Dec 14:05Z, if lbr can't beat Hard): the same full-width p4 look-ahead, then its best `rerank` moves
 // (8) re-valued with the engine's real re-solve of its next move (at `lpasses`, 10) and p4 after that.
 // usage: node lab/liars/ld-match.mjs <shard> <shards> <out> <pairs> <first seed> [a=5] [b=5] [level=hard|self|lbr|lbr2|xq net=<exploiter>] [blueprint=uniform] [passes=30] [top=0] [bare=1: the blueprint alone, no re-solve]
+//        [vnet=<value net> depth=2: the engine re-solves with that net at its cuts] [level=engine r…: against a second engine]
 import fs from "node:fs";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -28,7 +29,27 @@ const a = Number(opt("a", 5)), b = Number(opt("b", 5)), level = opt("level", "ha
 // Codex's own bot plays 5×5 only (it rolls five dice a cup and bids up to 10); smaller games take the lab's sized copy, the
 // one ld-small.mjs's exact reads use (3 Dec: below 5×5 the five-dice bot bid past the table's dice and the rounds threw)
 const { botMove } = await import(a === 5 && b === 5 ? "./codex/boast-bot.js" : "./ld-bot.js");
-const player = makePlayer({ a, b, blueprint: opt("blueprint", "uniform"), passes: Number(opt("passes", 30)), top: Number(opt("top", 0)), bare: opt("bare", "") === "1" });
+const player = makePlayer({ a, b, blueprint: opt("blueprint", "uniform"), passes: Number(opt("passes", 30)), top: Number(opt("top", 0)), bare: opt("bare", "") === "1", net: opt("vnet", ""), depth: Number(opt("depth", 2)) });
+// level=engine (Fable 7 Dec 01:28Z): head-to-head against a second engine (r-prefixed options: rblueprint, rpasses, rtop,
+// rvnet, rdepth), stepped in lockstep: it re-solves every decision with its own ranges and protected values, as it would at
+// the table, and plays its own seat's moves from its own strategy
+const rival = level === "engine" ? makePlayer({ a, b, blueprint: opt("rblueprint", opt("blueprint", "uniform")), passes: Number(opt("rpasses", opt("passes", 30))), top: Number(opt("rtop", opt("top", 0))), net: opt("rvnet", ""), depth: Number(opt("rdepth", 2)) }) : null;
+function rivalTurn() {
+  let ranges = null, protect = null, prev = null;
+  return (n, h, rng) => {
+    ranges ??= rival.H.map(hs => hs.map(() => 1));
+    if (prev) {
+      const act = prev.n.kids.indexOf(n), r = ranges[prev.n.who].map((x, i) => x * prev.s[i][act]);
+      ranges[prev.n.who] = r.some(x => x > 0) ? r : r.map(() => 1);
+      protect = prev.next[act] ?? null;
+    }
+    const { strategy: s, next } = rival.resolveAt(n, ranges, protect);
+    prev = { n, s, next };
+    if (h === null) return null;
+    let x = rng(), i = 0; for (; i < s[h].length - 1 && (x -= s[h][i]) > 0; i++);
+    return i;
+  };
+}
 const bidKey = x => `${x.n}${x.z ? "z" : "w"}${x.f}`, BID = /^(\d+)([zw])(\d)$/;
 
 /** Codex's bot's move at a node of the lab's tree: its state rebuilt from the node's history, its move as the node's action. */
@@ -120,7 +141,8 @@ try {
       est = null;
       const t0 = Date.now(), botRng = seeded(mix(Number(seed0) + 1, Number(shard) * 1000 + p));   // the bot's dice-free randomness, the same in both rounds
       const bel = [];
-      const { steps, leaf } = player.round(rng, starter, null, { cups: deal, choose: (n, _s, h, cups, ranges, next) => (n.who === engineSeat || level === "self" ? (n.who === engineSeat && bel.push(beliefOf(n, cups, ranges)), null) : level === "lbr" ? exploit(n, h, ranges) : level === "lbr2" ? exploit2(n, h, ranges, _s, next) : xq ? xq(n, h, ranges[1 - n.who], starter) : botAt(n, cups, n.who, starter, botRng)) });
+      const turn = rival && rivalTurn();
+      const { steps, leaf } = player.round(rng, starter, null, { cups: deal, choose: (n, _s, h, cups, ranges, next) => rival ? (n.who === engineSeat ? (bel.push(beliefOf(n, cups, ranges)), turn(n, null, rng)) : turn(n, h, rng)) : (n.who === engineSeat || level === "self" ? (n.who === engineSeat && bel.push(beliefOf(n, cups, ranges)), null) : level === "lbr" ? exploit(n, h, ranges) : level === "lbr2" ? exploit2(n, h, ranges, _s, next) : xq ? xq(n, h, ranges[1 - n.who], starter) : botAt(n, cups, n.who, starter, botRng)) });
       rounds.push({ engineSeat, score: engineScore(leaf, deal, engineSeat), moves: steps.map(s => (s.outside ? `bot:${s.act}` : s.act)).join(" "), who: steps.map(s => s.who).join(""), bel, s: Math.round((Date.now() - t0) / 1000), ...(level.startsWith("lbr") ? { est: est === null ? null : +est.toFixed(4) } : {}) });
     }
     fs.appendFileSync(out, JSON.stringify({ pair: `${shard}.${p}`, of: Number(pairs), deal: deal.map(d => d.join("")), starter, rounds, mean: (rounds[0].score + rounds[1].score) / 2 }) + "\n");
