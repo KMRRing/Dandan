@@ -1,0 +1,8 @@
+{
+  "id": "hd-gpu-check",
+  "script": "lab/holdem/gpu/hd_gpu_check.py",
+  "args": "{shard} {shards} {out}",
+  "shards": 1,
+  "timeoutMin": 20,
+  "purpose": "The A30's first job (Korbi 7 Dec: bidding on the A30): proves a GPU job runs end to end on it and measures matrix speed and Hold'em's showdown step, for sizing the GPU solver."
+}

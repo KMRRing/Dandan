@@ -1,5 +1,5 @@
 // The GPU runner (Fable, 26 Nov 2026 12:55Z, option (a); Korbi: "we're going GPU"): runs the GPU jobs, the Python scripts in
-// lab/schafkopf/gpu/, one shard at a time on a GPU machine. worker.mjs is untouched and never sees these jobs.
+// a game's gpu/ folder (lab/<game>/gpu/), one shard at a time on a GPU machine. worker.mjs is untouched and never sees these jobs.
 //
 // Its part of the store, and nothing else:
 //   gpujobs/<id>.json        a GPU job's spec { id, script (lab/schafkopf/gpu/<name>.py), args, shards, ref, repo, timeoutMin },
@@ -68,7 +68,8 @@ function checkGpu() {
 }
 async function runShard(slot, spec, shard) {
   const id = spec.id, t0 = Date.now(), dir = path.join(WORK, `slot${slot}`), repo = path.join(dir, "repo"), run = path.join(dir, "run");
-  if (!/^lab\/schafkopf\/gpu\/[a-z0-9_]+\.py$/.test(spec.script)) throw new Error("refused: script " + spec.script + " is not a GPU script");
+  // a GPU script is a Python file in a game's gpu/ folder (lab/<game>/gpu/), Schafkopf's first, Hold'em's since 7 Dec 2026
+  if (!/^lab\/[a-z]+\/gpu\/[a-z0-9_]+\.py$/.test(spec.script)) throw new Error("refused: script " + spec.script + " is not a GPU script");
   // the repository pinned and the commit on its main, as worker.mjs requires (13 Nov 2026)
   if ((spec.repo || PINNED_REPO).replace(/\.git$/, "") !== PINNED_REPO) throw new Error(`refused: repository ${spec.repo}`);
   if (!/^[0-9a-f]{40}$/.test(spec.ref)) throw new Error(`refused: ref ${spec.ref} is not a full commit`);
