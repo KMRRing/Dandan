@@ -9,7 +9,7 @@ import torch
 sys.path.insert(0, __file__.rsplit("/", 1)[0])
 from hd_solve_t import Boards, Solver, river_tree
 
-ap = argparse.ArgumentParser(); ap.add_argument("refs", nargs="+"); ap.add_argument("--out", default="")
+ap = argparse.ArgumentParser(); ap.add_argument("refs", nargs="+"); ap.add_argument("--out", default=""); ap.add_argument("--detail", default="")
 a = ap.parse_args()
 dev = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
@@ -21,9 +21,9 @@ def same_tree(x, y):
     return x["p"] == y["p"] and x["acts"] == y["acts"] and all(same_tree(p, q) for p, q in zip(x["kids"], y["kids"]))
 
 spots = [json.loads(l) for f in a.refs for l in open(f) if l.strip()]
-worst, moves, agree, ties, trees, secs = 0.0, 0, 0, 0, 0, 0.0
+worst, moves, agree, ties, trees, secs, detail = 0.0, 0, 0, 0, 0, 0.0, []
 for k, sp in enumerate(spots):
-    trees += same_tree(river_tree(sp["pot"], sp["behind"]), sp["tree"])
+    tree_same = same_tree(river_tree(sp["pot"], sp["behind"]), sp["tree"]); trees += tree_same
     bd = Boards(torch.tensor([sp["scores"]], dtype=torch.int64), torch.tensor(sp["card"]), dev)
     rs = [torch.tensor([r], dtype=torch.float64, device=dev) for r in sp["ranges"]]
     s, t0 = Solver(sp["tree"], bd, dev, floor=sp.get("floor", 0)), time.time()
@@ -39,10 +39,12 @@ for k, sp in enumerate(spots):
     pj, pg = js.argmax(0), gpu.argmax(0)
     same = (pj == pg)[on]
     moves += int(on.sum()); agree += int(same.sum())
-    ties += int(((js.max(0).values - js.gather(0, pg.unsqueeze(0)).squeeze(0)) < 1e-6)[on][~same].sum())
+    tie = int(((js.max(0).values - js.gather(0, pg.unsqueeze(0)).squeeze(0)) < 1e-6)[on][~same].sum()); ties += tie
+    detail.append({"pot": sp["pot"], "bb": d, "hands": int(on.sum()), "agree": int(same.sum()), "ties": tie, "tree_same": bool(tree_same)})
     print(f"spot {k}: pot {sp['pot']}, {sp['passes']} passes, values within {d:.2e} bb, move {int(same.sum())}/{int(on.sum())}", flush=True)
 v = {"spots": len(spots), "device": str(dev), "worst_bb": worst, "move_agreement": agree / max(1, moves), "hands": moves,
      "differ_only_in_ties": ties, "trees_rebuilt_same": trees, "solve_seconds": round(secs, 1)}
 v["pass"] = worst <= 0.001 and v["move_agreement"] >= 0.99
 print(json.dumps(v), flush=True)
 if a.out: open(a.out, "w").write(json.dumps(v) + "\n")
+if a.detail: json.dump(detail, open(a.detail, "w"))

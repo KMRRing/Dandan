@@ -1,0 +1,61 @@
+# Hold'em on the card, step 1's parity test (Fable 7 Dec 14:05Z), on GitHub's processors before the A30 is up: the torch DCFR
+# (lab/holdem/gpu/hd_solve_t.py) replays the JS reference solves of a lab job (hd-solve-ref.mjs) and is read against them,
+# values within 0.001 bb and the top action in at least 99% of hands. Twenty runners each take every 20th spot; the last job
+# reads the whole. Read-only on the store.
+name: Hold'em GPU solver parity
+on:
+  workflow_dispatch:
+    inputs:
+      job: { description: "The lab job holding the reference spots", required: true, default: "hd-solve-ref-200" }
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix: { part: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19] }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -q numpy torch --index-url https://download.pytorch.org/whl/cpu
+      - name: Fetch the reference spots
+        env:
+          LAB_READ_KEY: "${{ secrets.LAB_READ_KEY }}"
+          LAB_BUCKET: dandan-lab-807207481983
+          JOB: "${{ inputs.job }}"
+        run: |
+          case "$JOB" in *[!A-Za-z0-9._-]*|"") echo "bad job"; exit 1;; esac
+          printf '%s' "$LAB_READ_KEY" > "$RUNNER_TEMP/key.json"
+          LAB_KEY="$RUNNER_TEMP/key.json" node lab/schafkopf/sk-fetch.mjs /tmp/ref "$JOB"
+          rm -f "$RUNNER_TEMP/key.json"
+          find /tmp/ref -name '*.jsonl' -exec cat {} + | grep '^{"board"' | awk -v k=${{ matrix.part }} '(NR - 1) % 20 == k' > /tmp/part.jsonl
+          wc -l /tmp/part.jsonl
+      - name: Replay and compare
+        run: python3 lab/holdem/gpu/hd_solve_check.py /tmp/part.jsonl --out /tmp/verdict-${{ matrix.part }}.json --detail /tmp/detail-${{ matrix.part }}.json
+      - uses: actions/upload-artifact@v4
+        with: { name: "verdict-${{ matrix.part }}", path: "/tmp/*-${{ matrix.part }}.json" }
+  read:
+    needs: check
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: /tmp/v, merge-multiple: true }
+      - name: The verdict
+        run: |
+          python3 - <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
+          import glob, json
+          d = [x for f in sorted(glob.glob("/tmp/v/detail-*.json")) for x in json.load(open(f))]
+          if not d: raise SystemExit("no spots read")
+          worst = max(x["bb"] for x in d); hands = sum(x["hands"] for x in d); agree = sum(x["agree"] for x in d)
+          ties = sum(x["ties"] for x in d); trees = sum(x["tree_same"] for x in d)
+          print(f"spots {len(d)}; worst value gap {worst:.2e} bb (bar 1e-3); top action {agree}/{hands} = {agree / hands:.4f} (bar 0.99), {ties} of the misses ties; trees rebuilt the same {trees}/{len(d)}")
+          over = sorted((x for x in d if x["bb"] > 1e-3), key=lambda x: -x["bb"])[:10]
+          for x in over: print(f"  over the bar: pot {x['pot']}, {x['bb']:.2e} bb, top action {x['agree']}/{x['hands']}")
+          print("PASS" if worst <= 1e-3 and agree / hands >= 0.99 else "FAIL")
+          PY

@@ -1,0 +1,8 @@
+{
+  "id": "hd-solve-ref-200",
+  "script": "hd-solve-ref.mjs",
+  "args": "{shard} {shards} {out} 5 20261459 passes=200 floor=1e-9",
+  "shards": 40,
+  "timeoutMin": 90,
+  "purpose": "Hold'em on the card, step 1's reference (Fable 7 Dec 14:05Z): 200 river spots as hd-river-data.mjs makes them, solved by the JS DCFR for exactly 200 passes with the 1e-9-chip regret floor, written with tree, scores, ranges, root values and root strategy. hd-solve-check.yml replays them in torch and reads the parity bar. ~5 min a spot."
+}
