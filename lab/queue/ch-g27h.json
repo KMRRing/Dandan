@@ -1,0 +1,8 @@
+{
+  "id": "ch-g27h",
+  "script": "ch-selfplay.mjs",
+  "args": "{shard} {shards} {out} 100 20261463 net=lab/chess/nets/g27.json sims=1600 cap=300 keep=16 noise=0.4",
+  "shards": 300,
+  "timeoutMin": 100,
+  "purpose": "Chess standing backfill, g27 self-play: 300 x 100 = 30,000 games. ch-g27g's 60-game shards ran ~20 min (179/300 in 70 min), so 100 a shard is ~35 min. Keeps the two-hour buffer, erring high."
+}
