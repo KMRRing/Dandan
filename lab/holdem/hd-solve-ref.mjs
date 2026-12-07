@@ -14,10 +14,10 @@ import { seeded } from "../../seats.js";
 const plain = n => (n.acts ? { p: n.p, acts: n.acts, kids: n.kids.map(plain) } : { kind: n.kind, ...(n.kind === "fold" ? { loser: n.loser } : {}), put: n.put });
 const f = x => +x.toPrecision(9);
 
-export function refSpot(rng, { bar = 0.05, max = 3000, step = 50, floor = 0, passes = 0 } = {}) {
+export function refSpot(rng, { bar = 0.05, max = 3000, step = 50, floor = 0, passes = 0, pot: fixedPot = 0 } = {}) {
   const deck = DECK.slice();
   for (let i = deck.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [deck[i], deck[j]] = [deck[j], deck[i]]; }
-  const board = deck.slice(0, 5), pot = 2 * Math.round(100 * 50 ** rng()), behind = STACK - pot / 2;
+  const board = deck.slice(0, 5), drawn = 2 * Math.round(100 * 50 ** rng()), pot = fixedPot || drawn, behind = STACK - pot / 2;   // a fixed pot for tests
   const tab = boardTables(board, DECK), rs = [sampleRange(tab, rng), sampleRange(tab, rng)];
   const tree = riverTree({ pot, behind, sizes: (lo, hi, k) => grid(lo, hi, taper(k)) });
   const s = makeSolver(tree, tab, { scheme: "dcfr", floor });

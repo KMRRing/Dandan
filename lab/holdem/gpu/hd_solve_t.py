@@ -88,8 +88,8 @@ class Solver:
     """DCFR over one tree for B boards. run(rs, t0, t1); values(me, r) at the root on the average strategies; average();
     exploitability(rs); converge(rs, bar). `floor`: hd-river.mjs's regret floor (a regret at or under it counts as none)."""
 
-    def __init__(self, tree, boards, device, floor=0.0):
-        self.bd, self.dev, self.floor = boards, device, floor
+    def __init__(self, tree, boards, device, floor=0.0, store=F32):
+        self.bd, self.dev, self.floor, self.store = boards, device, floor, store
         nodes, terms, edges = [], [], []                                 # edges: (parent, kid kind, kid index, depth)
 
         def walk(n, depth):
@@ -121,8 +121,8 @@ class Solver:
                                   for x in tk] for me in (0, 1)], dtype=F64, device=device)
         self.edge_node = torch.where(self.isterm, torch.zeros_like(self.kid), self.kid)   # an acting kid's node index
         B, H = boards.B, boards.H
-        self.reg = torch.zeros(self.E, B, H, dtype=F32, device=device)
-        self.sum = torch.zeros(self.E, B, H, dtype=F32, device=device)
+        self.reg = torch.zeros(self.E, B, H, dtype=store, device=device)     # float32 as the JS keeps them; float64 to check
+        self.sum = torch.zeros(self.E, B, H, dtype=store, device=device)
 
     def strategy(self, src):
         """Regret matching per node, [E, B, H] float64 (from the regrets, or the average from the sums)."""
@@ -223,8 +223,8 @@ class Solver:
                 par = self.parent[e]
                 up, avg = t ** 1.5 / (t ** 1.5 + 1), (t / (t + 1)) ** 2
                 reg = self.reg[e].to(F64)
-                self.reg[e] = (reg * torch.where(reg > 0, torch.full_like(reg, up), torch.full_like(reg, 0.5)) + Ve[e] - Vn[par]).to(F32)
-                self.sum[e] = (self.sum[e].to(F64) * avg + R[me, par] * s[e]).to(F32)
+                self.reg[e] = (reg * torch.where(reg > 0, torch.full_like(reg, up), torch.full_like(reg, 0.5)) + Ve[e] - Vn[par]).to(self.store)
+                self.sum[e] = (self.sum[e].to(F64) * avg + R[me, par] * s[e]).to(self.store)
 
     def values(self, me, r):
         """Values for `me` at the root with both on their average strategies, against the other's reach r: [B, H]."""
