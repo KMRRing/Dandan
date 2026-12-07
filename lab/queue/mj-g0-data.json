@@ -1,0 +1,8 @@
+{
+  "id": "mj-g0-data",
+  "script": "mj-data.mjs",
+  "args": "{shard} {shards} {out} 3000 20261441 explore=0.1 per=2",
+  "shards": 64,
+  "timeoutMin": 60,
+  "purpose": "Mahjong learned bot, generation 0 (Korbi 7 Dec): 192,000 self-play hands of Codex's hard bot with 1 in 10 discards random, 2 discards a seat a hand kept with the hand's payment (~1.5M rows, ~4 min a shard). mj-train.yml fits the afterstate value net on them; mj-bench.mjs then plays it against hard."
+}

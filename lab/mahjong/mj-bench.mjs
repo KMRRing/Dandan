@@ -3,11 +3,13 @@
 // played once with the baseline in all four seats, then four times with the candidate in one seat and the baseline in the
 // other three. The candidate's edge at a seat is its payment there minus the baseline's in the same seat on the same wall,
 // so the deal's luck cancels and only the decisions differ. A bot is "hard", "medium" or "easy", optionally with knobs of
-// hong-bot's TUNE after a colon: "hard:defence=0.5,claimBonus=0.6".
+// hong-bot's TUNE after a colon: "hard:defence=0.5,claimBonus=0.6"; or a value net, "net:<file>" (mj-net.mjs).
 // usage: node lab/mahjong/mj-bench.mjs <shard> <shards> <out> <deals> <first seed> A=<candidate> [B=hard] [minFan=3]
 import fs from "node:fs";
 import { deal, act, waitingOn, DEFAULTS } from "./hong-engine.js";
 import { decide } from "./hong-bot.js";
+import { netPolicy } from "./mj-net.mjs";
+import { features } from "./mj-data.mjs";
 
 const [shard, , out, deals, seed0] = process.argv.slice(2), args = process.argv.slice(7);
 const opt = (k, d) => args.find(x => x.startsWith(`${k}=`))?.slice(k.length + 1) ?? d;
@@ -15,6 +17,7 @@ const opts = { ...DEFAULTS, minFan: Number(opt("minFan", DEFAULTS.minFan)) };
 
 /** "hard:defence=0.5,near=1" → decide()'s options. */
 function bot(spec) {
+  if (spec.startsWith("net:")) return { net: netPolicy(JSON.parse(fs.readFileSync(spec.slice(4), "utf8")), features) };
   const [skill, knobs = ""] = spec.split(":");
   const tune = Object.fromEntries(knobs.split(",").filter(Boolean).map(kv => { const [k, v] = kv.split("="); return [k, Number(v)]; }));
   return { skill, tune };
@@ -28,7 +31,7 @@ function hand(seed, players) {
   while (s.phase !== "over") {
     if (++steps > 2000) throw new Error(`hand ${seed} did not end`);
     const seat = waitingOn(s)[0], p = players[seat];
-    const d = decide(s, seat, { skill: p.skill, tune: p.tune, seed });
+    const d = p.net ? p.net(s, seat) : decide(s, seat, { skill: p.skill, tune: p.tune, seed });
     act(s, seat, d.action);
   }
   return s.result.pay;

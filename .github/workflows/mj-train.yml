@@ -1,0 +1,46 @@
+# Mahjong afterstate value net (Korbi 7 Dec: fourth project), trained on GitHub CPU from fleet rows (mj-data.mjs); read-only
+# on the store. The net is committed as lab/mahjong/nets/<name>.json, which mj-bench.mjs plays as A=net:<file>.
+name: Mahjong train
+on:
+  workflow_dispatch:
+    inputs:
+      fetch: { description: "Lab jobs whose rows train the net (comma-separated)", required: true, default: "mj-g0-data" }
+      name: { description: "Commit the net as lab/mahjong/nets/<name>.json", required: true, default: "g0" }
+      args: { description: "mj_value.py options", required: true, default: "--h 256,256 --epochs 8" }
+permissions:
+  contents: write
+jobs:
+  train:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -q numpy torch --index-url https://download.pytorch.org/whl/cpu
+      - name: Fetch rows
+        env:
+          LAB_READ_KEY: "${{ secrets.LAB_READ_KEY }}"
+          LAB_BUCKET: dandan-lab-807207481983
+          FETCH: "${{ inputs.fetch }}"
+        run: |
+          case "$FETCH" in *[!A-Za-z0-9._,-]*) echo "bad job list"; exit 1;; esac
+          printf '%s' "$LAB_READ_KEY" > "$RUNNER_TEMP/key.json"
+          for job in $(echo "$FETCH" | tr ',' ' '); do LAB_KEY="$RUNNER_TEMP/key.json" node lab/schafkopf/sk-fetch.mjs "/tmp/fetch/$job" "$job"; done
+          rm -f "$RUNNER_TEMP/key.json"
+      - name: Train
+        env: { NAME: "${{ inputs.name }}", ARGS: "${{ inputs.args }}" }
+        run: |
+          case "$NAME" in *[!A-Za-z0-9._-]*|"") echo "bad name"; exit 1;; esac
+          case "$ARGS" in *[\;\&\|\`\$\<\>]*) echo "bad args"; exit 1;; esac
+          set -o pipefail
+          python3 lab/mahjong/mj_value.py /tmp/fetch --out "lab/mahjong/nets/$NAME.json" $ARGS | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Commit
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add lab/mahjong/nets
+          git commit -q -m "Mahjong value net trained on GitHub: ${{ inputs.name }}" || exit 0
+          for i in 1 2 3 4 5 6 7 8; do if git pull -q --rebase origin main && git push -q origin HEAD:main; then exit 0; fi; git rebase --abort 2>/dev/null || true; sleep $((5 + RANDOM % 20)); done
