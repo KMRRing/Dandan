@@ -78,7 +78,20 @@ export function valueNet(j, H, bids) {
       return Array.from(d, v => (v + shift) * m);
     });
   };
-  return Object.assign((n, reach) => withInput(inputOf(n, reach, H, bids), reach), { withInput });
+  /** Many inputs at once, each layer's weight row reused across the batch: rows of the net's raw output. */
+  const forwardBatch = X => {
+    let h = X, k = X[0]?.length ?? 0;
+    layers.forEach((l, li) => {
+      const y = X.map(() => new Float64Array(l.n)), last = li === layers.length - 1;
+      for (let o = 0; o < l.n; o++) {
+        const w = l.w.subarray(o * l.k, (o + 1) * l.k);
+        for (let b = 0; b < h.length; b++) { const x = h[b]; let s = l.b[o]; for (let i = 0; i < k; i++) s += w[i] * x[i]; y[b][o] = !last && s < 0 ? 0 : s; }
+      }
+      h = y; k = l.n;
+    });
+    return h;
+  };
+  return Object.assign((n, reach) => withInput(inputOf(n, reach, H, bids), reach), { withInput, forwardBatch, two });
 }
 
 const CHOICES = Object.keys(BIASES);

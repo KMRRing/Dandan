@@ -76,18 +76,43 @@ export function solveSubgame(root, H, ranges, { iters = 100, depth = Infinity, f
   // choice): a CFR+ pass's floored regrets sit at zero once a hand's choice settles and then play uniform (4 Dec, 1.80 at 1v1)
   const linear = !!sample;
   const avg = (n, h) => { const s = tables(n)[1][h], t = s.reduce((a, x) => a + x, 0); return t > 0 ? Array.from(s, x => x / t) : uniform(n); };
-  const walk = (n, reach, d, t, pick) => {
-    if (n.leaf) return leafCfv(n, H, reach);
-    if (d >= depth) return frontier(n, reach, t, pick === avg);
-    // below the root, `abstract` may keep only some actions (Fable 30 Nov 01:05Z, action abstraction for 5×5 on CPU); the
-    // others get no probability here, and the next decision re-solves whatever was actually played in full
+  // below the root, `abstract` may keep only some actions (Fable 30 Nov 01:05Z, action abstraction for 5×5 on CPU); the
+  // others get no probability here, and the next decision re-solves whatever was actually played in full
+  const choice = (n, d, pick) => {
     const allowed = d >= 1 && abstract ? abstract(n) : null;
-    const me = n.who, other = 1 - me, sig = H[me].map((_, h) => {
+    return [allowed, H[n.who].map((_, h) => {
       const p = pick(n, h);
       if (!allowed) return p;
       const q = p.map((x, ai) => (allowed[ai] ? x : 0)), t = q.reduce((a, x) => a + x, 0), k = allowed.filter(Boolean).length;
       return t > 0 ? q.map(x => x / t) : allowed.map(x => (x ? 1 / k : 0));
+    })];
+  };
+  // a frontier with .batch (7 Dec, Fable 05:31Z: LBR and xq need thousands of decisions, and 96% of a 2v1 decision was
+  // the net, one cut at a time): each pass first walks the strategies alone to every cut, valuing them all in one batch.
+  // A node's strategy is read on entry and its regrets change only at its own visit, so the walk meets the same reaches.
+  const cache = frontier?.batch ? new Map() : null;
+  const gather = (n, reach, d, list) => {
+    if (n.leaf) return;
+    if (d >= depth) { list.push({ n, reach }); return; }
+    const [allowed, sig] = choice(n, d, now), me = n.who;
+    n.kids.forEach((k, ai) => {
+      if (allowed && !allowed[ai]) return;
+      const r = [reach[0], reach[1]];
+      r[me] = reach[me].map((x, h) => x * sig[h][ai]);
+      gather(k, r, d + 1, list);
     });
+  };
+  const prime = reach => {
+    if (!cache) return;
+    const list = [];
+    gather(root, reach, 0, list);
+    const v = frontier.batch(list);
+    cache.clear(); list.forEach(({ n }, i) => cache.set(n, v[i]));
+  };
+  const walk = (n, reach, d, t, pick) => {
+    if (n.leaf) return leafCfv(n, H, reach);
+    if (d >= depth) return (t && cache?.get(n)) || frontier(n, reach, t, pick === avg);
+    const [allowed, sig] = choice(n, d, pick), me = n.who, other = 1 - me;
     const vMe = H[me].map(() => 0), vOther = H[other].map(() => 0), kids = [];
     n.kids.forEach((k, ai) => {
       if (allowed && !allowed[ai]) { kids.push(null); return; }
@@ -125,9 +150,10 @@ export function solveSubgame(root, H, ranges, { iters = 100, depth = Infinity, f
   const snapNow = (n, h) => { const r = snap.get(n)?.[h]; if (!r) return uniform(n); const t = r.reduce((s, x) => s + Math.max(0, x), 0); return t > 0 ? Array.from(r, x => Math.max(0, x) / t) : uniform(n); };
   for (let t = 1; t <= iters; t++) {
     if (t === at) { snap = new Map([...R].map(([n, rows]) => [n, rows.map(r => Float64Array.from(r))])); drawn = H[me].map((_, h) => snapNow(root, h)); }
-    if (!G) { walk(root, ranges, 0, t, now); continue; }
+    if (!G) { prime(ranges); walk(root, ranges, 0, t, now); continue; }
     const f = enter(), r = [null, null];
     r[me] = ranges[me]; r[opp] = ranges[opp].map((x, j) => x * f[j]);
+    prime(r);
     const v = walk(root, r, 0, t, now)[opp];   // the opponent's values per hand if it enters
     for (let j = 0; j < f.length; j++) {
       const mean = f[j] * v[j] + (1 - f[j]) * protect[j];

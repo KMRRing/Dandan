@@ -24,11 +24,17 @@ export const floored = (r, eps) => { const mx = Math.max(...r, 1e-300); return r
 /** A frontier from a value net asked at floored ranges, its values rescaled to the true opponent mass; zero before a net. */
 export function frontierOf(j, H, bids, eps = 1e-3) {
   if (!j) return () => [H[0].map(() => 0), H[1].map(() => 0)];
-  const net = valueNet(j, H, bids);
-  return (n, reach) => {
+  const net = valueNet(j, H, bids), n0 = H[0].length;
+  const one = (n, reach) => {
     const fl = reach.map(r => floored(r, eps)), v = net(n, fl);
     return [0, 1].map(s => { const k = mass(H, 1 - s, reach[1 - s]) / (mass(H, 1 - s, fl[1 - s]) || 1); return v[s].map(x => x * k); });
   };
+  if (net.two) return one;
+  // a pass's cuts in one batch (solveSubgame primes them): the net's normalised values times the other seat's true mass
+  return Object.assign(one, {
+    batch: list => net.forwardBatch(list.map(({ n, reach }) => Float64Array.from(inputOf(n, reach.map(r => floored(r, eps)), H, bids))))
+      .map((y, i) => [0, 1].map(s => { const m = mass(H, 1 - s, list[i].reach[1 - s]); return Array.from(s ? y.subarray(n0) : y.subarray(0, n0), x => x * m); })),
+  });
 }
 
 /** Self-play over public belief states: `rounds` rounds from alternating starters; returns rows {x, y} for ld_value.py. */

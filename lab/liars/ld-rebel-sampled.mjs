@@ -4,7 +4,8 @@
 // selfPlay), keeping every decision's solve values as a bootstrapped label, and keeps a uniform sample of the cut queries
 // those solves made, labelled by a depth-limited solve of their own with the same net at its cuts (DAgger on the net's own
 // queries). The rows go in, the net retrains warm. Every round reads the net's error on a fixed held-out set of late exact
-// labels (the drift guard): if it rises two rounds running, the loop stops and says so.
+// labels (the drift guard): if it rises two rounds running, the loop stops and says so; so does a second rise running of
+// the error on its own fresh cuts. The late labels stay in every round's training (the file only grows; ≥ ~30% of rows).
 // usage: node lab/liars/ld-rebel-sampled.mjs <a> <b> <dir> train=<dir of jsonl> held=<dir of jsonl> [rounds=5]
 //        [states=1000] [per=1000] [passes=100] [depth=2] [epochs=600] [first=1500] [h=256,256] [explore=0.25] [seed=1] [out=]
 import fs from "node:fs";
@@ -50,7 +51,7 @@ function errorOn(j, rows) {
 console.log(`ld-rebel-sampled ${a}v${b}: ${start.rows.length} late exact labels to start, ${held.length} held out; depth ${depth}, ${passes} passes`);
 let path0 = `${dir}/net-0.json`;
 console.log(`  fit on the late labels: ${train(path0, opt("init", ""), Number(opt("first", 1500)))}`);
-let j = JSON.parse(fs.readFileSync(path0, "utf8")), last = errorOn(j, held), rises = 0;
+let j = JSON.parse(fs.readFileSync(path0, "utf8")), last = errorOn(j, held), rises = 0, lastCut = Infinity, cutRises = 0;
 console.log(`round 0: held-out error ${last.toFixed(5)} (${min()} min)`);
 for (let r = 1; r <= Number(opt("rounds", 5)); r++) {
   const front = frontierOf(j, H, bids, eps), seen = [];
@@ -73,9 +74,12 @@ for (let r = 1; r <= Number(opt("rounds", 5)); r++) {
   j = JSON.parse(fs.readFileSync(next, "utf8")); path0 = next;
   const e = errorOn(j, held);
   rises = e > last ? rises + 1 : 0;
+  const cutErr = dn / dm; cutRises = cutErr > lastCut ? cutRises + 1 : 0; lastCut = cutErr;
   console.log(`round ${r}: ${play.length} decisions and ${cuts.length} of ${calls} cut queries labelled; error on its own cuts before ${(dn / dm).toFixed(5)}; held-out ${e.toFixed(5)}${rises ? ` (up ${rises})` : ""}; ${fit} (${min()} min)`);
   last = e;
   if (opt("out", "")) fs.copyFileSync(path0, opt("out", ""));
   if (rises >= 2) { console.log("stopped: the held-out error rose two rounds running (Fable 7 Dec 01:28Z drift guard)"); break; }
+  // the held-out set is late states only; early-round values can drift while it stays flat (Fable 7 Dec 05:31Z)
+  if (cutRises >= 2) { console.log("stopped: the error on its own fresh cuts rose two rounds running (Fable 7 Dec 05:31Z)"); break; }
 }
 if (opt("out", "")) fs.copyFileSync(path0, opt("out", ""));
