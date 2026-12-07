@@ -92,3 +92,6 @@ ch-g26b  # 6 Dec 18:30Z: g27 replaced g26a as best; backfill moves to ch-g27 (ga
 ld-floor-2v1-d2  # 6 Dec 23:26Z Fable: a 1M-node round won't finish; sampled reads instead
 ld-floor-2v1-d3
 ld-floor-2v1-d4
+ld-gate-r1-lbr  # 7 Dec 09:40Z: paused, suspected source of the storage-write storm (no shard ever claimed; one 16-core idle beside them)
+ld-gate-mod-lbr
+ld-gate-r1-h2h
