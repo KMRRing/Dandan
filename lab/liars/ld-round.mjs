@@ -19,7 +19,7 @@ import { buildSubgame, resolve } from "./ld-resolve.mjs";
  *  outside opponent: the engine still re-solves that seat's turn, for both seats' ranges and the protected values; it also
  *  gets the public ranges). `continuation(n)` is the blueprint's own payoff matrix from n on, both seats on it (seat 0's
  *  value, hands i x j): the look-ahead of gate 3's exploiter (Fable 2 Dec 08:00Z). */
-export function makePlayer({ a, b, blueprint = "uniform", passes = 30, top = 0, bare = false, net = "", depth = 2 }) {
+export function makePlayer({ a, b, blueprint = "uniform", passes = 30, top = 0, bare = false, net = "", depth = 2, exact = 0, exactIters = 200 }) {
   const H = [hands(a), hands(b)];
   const blue = blueprint === "uniform" ? Object.assign(n => n.acts.map(() => 1 / n.acts.length), { markov: true }) : (j => policyNet(j, H, j.bids))(JSON.parse(fs.readFileSync(blueprint, "utf8")));
   const memo = [0, 1].map(() => Object.fromEntries(Object.keys(BIASES).map(k => [k, new Map()])));
@@ -31,8 +31,11 @@ export function makePlayer({ a, b, blueprint = "uniform", passes = 30, top = 0, 
   // net (Fable 7 Dec 01:28Z, route (c)): depth-limited re-solves with a value net at the cuts instead of Modicum's
   // blueprint leaves; the gadget protects as before, the blueprint stays for continuation() (the exploiters' look-ahead)
   const frontier = net ? (j => frontierOf(j, H, j.bids))(JSON.parse(fs.readFileSync(net, "utf8"))) : null;
+  // exact (Fable 7 Dec 21:46Z, "rebel1-hybrid"): once the subtree left is under `exact` nodes, solve it to the end, as the late
+  // labels do (exactIters passes), rather than cut it at depth 2 with the net: an exact answer we can afford
+  const small = n => { let left = exact; const walk = m => { if (--left <= 0) return; if (!m.leaf) for (const c of m.kids) { walk(c); if (left <= 0) return; } }; walk(n); return left > 0; };
   const solve = (n, ranges, protect, p) => frontier
-    ? solveSubgame(n, H, ranges, { iters: p, depth, frontier, protect })
+    ? (exact && small(n) ? solveSubgame(n, H, ranges, { iters: exactIters, protect }) : solveSubgame(n, H, ranges, { iters: p, depth, frontier, protect }))
     : resolve(buildSubgame(n, H, blue, memo[n.who], { top }), H, ranges, protect, p);
   const decide = bare ? n => ({ strategy: H[n.who].map((_, h) => blue(n, h)), next: [] }) : (n, ranges, protect) => solve(n, ranges, protect, passes);
   return {

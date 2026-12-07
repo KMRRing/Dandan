@@ -1,0 +1,8 @@
+{
+  "id": "ld-gate-hy-xq",
+  "script": "ld-match.mjs",
+  "args": "{shard} {shards} {out} 10 20261432 a=2 b=1 level=xq net=lab/liars/nets/2v1-xq-p11.json blueprint=lab/liars/nets/2v1-p11.json vnet=lab/liars/nets/2v1-rebel1.json exact=50000 exactiters=200 passes=100",
+  "shards": 64,
+  "timeoutMin": 120,
+  "purpose": "Liar's Dice diagnosis read 2 = the fix (Fable 7 Dec 21:46Z): rebel1-hybrid, depth-2 re-solves with rebel1 at the cuts while the subtree left is over 50,000 nodes, solved to the end (200 passes, as the late labels) once under. The same deals and opponent as ld-gate-r1-xq and its Modicum pair, so it reads paired by deal (ld-gate-pair.mjs, ld-gate-stage.mjs). Should remove the late share (-0.041 LBR, -0.063 xq)."
+}

@@ -10,7 +10,7 @@
 // level=lbr2 (Fable 2 Dec 14:05Z, if lbr can't beat Hard): the same full-width p4 look-ahead, then its best `rerank` moves
 // (8) re-valued with the engine's real re-solve of its next move (at `lpasses`, 10) and p4 after that.
 // usage: node lab/liars/ld-match.mjs <shard> <shards> <out> <pairs> <first seed> [a=5] [b=5] [level=hard|self|lbr|lbr2|xq net=<exploiter>] [blueprint=uniform] [passes=30] [top=0] [bare=1: the blueprint alone, no re-solve]
-//        [vnet=<value net> depth=2: the engine re-solves with that net at its cuts] [level=engine r…: against a second engine]
+//        [vnet=<value net> depth=2: the engine re-solves with that net at its cuts] [exact=50000 exactiters=200: and solves to the end once the subtree is under that many nodes] [level=engine r…: against a second engine]
 import fs from "node:fs";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -29,7 +29,7 @@ const a = Number(opt("a", 5)), b = Number(opt("b", 5)), level = opt("level", "ha
 // Codex's own bot plays 5×5 only (it rolls five dice a cup and bids up to 10); smaller games take the lab's sized copy, the
 // one ld-small.mjs's exact reads use (3 Dec: below 5×5 the five-dice bot bid past the table's dice and the rounds threw)
 const { botMove } = await import(a === 5 && b === 5 ? "./codex/boast-bot.js" : "./ld-bot.js");
-const player = makePlayer({ a, b, blueprint: opt("blueprint", "uniform"), passes: Number(opt("passes", 30)), top: Number(opt("top", 0)), bare: opt("bare", "") === "1", net: opt("vnet", ""), depth: Number(opt("depth", 2)) });
+const player = makePlayer({ a, b, blueprint: opt("blueprint", "uniform"), passes: Number(opt("passes", 30)), top: Number(opt("top", 0)), bare: opt("bare", "") === "1", net: opt("vnet", ""), depth: Number(opt("depth", 2)), exact: Number(opt("exact", 0)), exactIters: Number(opt("exactiters", 200)) });
 // level=engine (Fable 7 Dec 01:28Z): head-to-head against a second engine (r-prefixed options: rblueprint, rpasses, rtop,
 // rvnet, rdepth), stepped in lockstep: it re-solves every decision with its own ranges and protected values, as it would at
 // the table, and plays its own seat's moves from its own strategy
