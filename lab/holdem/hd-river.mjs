@@ -105,10 +105,10 @@ export function raised(state, to) {
   return { bets: b, bet: to, raise: Math.max(raise, to - bet), acted, p: 1 - p };
 }
 
-/** A solver over one tree and board: CFR+ passes (or DCFR, Brown and Sandholm 2019: positive regrets discounted by
+/** A solver over one tree and board (`floor`: see strategy): CFR+ passes (or DCFR, Brown and Sandholm 2019: positive regrets discounted by
  *  t^1.5/(t^1.5+1), negative halved, the average by (t/(t+1))^2; Fable 2 Dec 16:05Z, to cut passes), the average strategy,
  *  best responses. Scratch rows are kept by depth. */
-export function makeSolver(tree, tab, { scheme = "cfr+" } = {}) {
+export function makeSolver(tree, tab, { scheme = "cfr+", floor = 0 } = {}) {
   const { H } = tab, maxA = tree.widest, dcfr = scheme === "dcfr";
   const scratch = Array.from({ length: tree.deepest + 1 }, () => ({
     s: new Float64Array(maxA * H),
@@ -138,8 +138,11 @@ export function makeSolver(tree, tab, { scheme = "cfr+" } = {}) {
     const A = n.acts.length;
     for (let h = 0; h < H; h++) {
       let t = 0;
-      for (let a = 0; a < A; a++) t += Math.max(0, from[a * H + h]);          // DCFR's regrets can be negative
-      for (let a = 0; a < A; a++) s[a * H + h] = t > 0 ? Math.max(0, from[a * H + h]) / t : 1 / A;
+      // DCFR's regrets can be negative. `floor` (chips; 0 by default, as all data so far was made) counts a regret at or under
+      // it as none: an action whose regret is rounding noise (~1e-19 where two values cancel) then can't take a hand's whole
+      // strategy on the noise's sign, which is what makes two correct solvers part ways (Exec, 7 Dec 2026, the GPU port)
+      for (let a = 0; a < A; a++) t += from[a * H + h] > floor ? from[a * H + h] : 0;
+      for (let a = 0; a < A; a++) s[a * H + h] = t > 0 ? (from[a * H + h] > floor ? from[a * H + h] : 0) / t : 1 / A;
     }
     return s;
   };
