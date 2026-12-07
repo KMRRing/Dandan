@@ -40,7 +40,7 @@ export function spot(rng, { bar = 0.05, max = 3000, step = 50, pot: fixedPot } =
   const board = deck.slice(0, 5), pot = fixedPot ?? 2 * Math.round(100 * 50 ** rng()), behind = STACK - pot / 2;
   const tab = boardTables(board, DECK), rs = [sampleRange(tab, rng), sampleRange(tab, rng)];
   const tree = riverTree({ pot, behind, sizes: (lo, hi, k) => grid(lo, hi, taper(k)) });
-  const s = makeSolver(tree, tab, { scheme: "dcfr" });
+  const s = makeSolver(tree, tab, { scheme: "dcfr", floor: 1e-9 });   // the regret floor for all data from 7 Dec (Fable 15:45Z): noise only
   const c = s.converge(rs, bar * 100, { step, max });
   const values = [0, 1].map(me => { const v = new Float64Array(tab.H); s.valuesAt(tree.root, me, rs[1 - me], v); return v; });
   const full = v => { const out = new Array(1326).fill(0); tab.live.forEach((i, k) => { out[i] = +v[k].toPrecision(6); }); return out; };
