@@ -1,0 +1,8 @@
+{
+  "id": "ld-gate-r1-xq",
+  "script": "ld-match.mjs",
+  "args": "{shard} {shards} {out} 10 20261432 a=2 b=1 level=xq net=lab/liars/nets/2v1-xq-p11.json blueprint=lab/liars/nets/2v1-p11.json vnet=lab/liars/nets/2v1-rebel1.json passes=100",
+  "shards": 64,
+  "timeoutMin": 240,
+  "purpose": "Liar's Dice 2v1, rebel1's gate, fresh-exploiter arm (Fable 7 Dec 01:28Z): the net engine (rebel1 at depth) against the exploiter 2v1-xq-p11, on the same deals as its pair (seed 20261432). Pass: the net engine's loss no worse than Modicum's by more than 2 SE, paired by deal."
+}
