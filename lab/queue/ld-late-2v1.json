@@ -1,0 +1,8 @@
+{
+  "id": "ld-late-2v1",
+  "script": "ld-late-labels.mjs",
+  "args": "{shard} {shards} {out} 2 1 blueprint=lab/liars/nets/2v1-p11.json rows=700 cap=50000 iters=200 seed=1",
+  "shards": 32,
+  "timeoutMin": 240,
+  "purpose": "Liar's Dice 2v1 net, its first labels (Fable 7 Dec 01:28Z, route (c) anchored by (a)): 22,400 exact solves of late decisions (remaining subtree under 50k nodes) met on p11-blueprint lines with 25% random moves, at the lines' floored public ranges. ~1 a second each, measured."
+}
