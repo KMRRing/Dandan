@@ -1,0 +1,8 @@
+{
+  "id": "ch-g27g",
+  "script": "ch-selfplay.mjs",
+  "args": "{shard} {shards} {out} 60 20261462 net=lab/chess/nets/g27.json sims=1600 cap=300 keep=16 noise=0.4",
+  "shards": 300,
+  "timeoutMin": 100,
+  "purpose": "Chess standing backfill, g27 self-play: 300 x 60 = 18,000 games, ~50 min shards. Queued 20:10Z when ch-g27f and ld-late-2v1-r4 had both finished during GitHub's Actions stall (19:20-19:45Z), so the fleet keeps its two-hour buffer."
+}
