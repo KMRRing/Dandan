@@ -1,0 +1,8 @@
+{
+  "id": "mj-b1-03",
+  "script": "mj-bench.mjs",
+  "args": "{shard} {shards} {out} 2000 20261440 A=hard:defence=1.4 B=hard",
+  "shards": 24,
+  "timeoutMin": 120,
+  "purpose": "Mahjong bench 1 (Korbi 7 Dec: fourth project): hard:defence=1.4 against Codex's hard bot on 48,000 shared duplicate deals (~0.07 s a hand, ~12 min a shard). The knob sweep sets the bar a learned bot must clear, and shows how far the hand-built bot is from its own best tuning."
+}
