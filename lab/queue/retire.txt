@@ -95,3 +95,15 @@ ld-floor-2v1-d4
 ld-gate-r1-lbr  # 7 Dec 09:40Z: paused, suspected source of the storage-write storm (no shard ever claimed; one 16-core idle beside them)
 ld-gate-mod-lbr
 ld-gate-r1-h2h
+mj-g0-data
+mj-b1-02
+mj-b1-03
+mj-b1-04
+mj-b1-05
+mj-b1-06
+mj-b1-07
+mj-b1-08
+mj-b1-09
+mj-b1-10
+mj-b1-11
+mj-b1-12

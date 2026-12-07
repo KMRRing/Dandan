@@ -1,0 +1,8 @@
+{
+  "id": "mj-b0-noise",
+  "script": "mj-bench.mjs",
+  "args": "{shard} {shards} {out} 1000 20261453 A=hard B=hard",
+  "shards": 24,
+  "timeoutMin": 120,
+  "purpose": "Mahjong phase 0, the bench's noise: Codex's hard bot against itself, its own randomness salted, so the SE per 1,000 deals is known (Fable 7 Dec 09:36Z, phase 0): 24,000 duplicate deals (5 hands each, ~15 min a shard)."
+}
