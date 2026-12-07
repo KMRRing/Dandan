@@ -1,0 +1,8 @@
+{
+  "id": "hn-b0-noise",
+  "script": "hn-bench.mjs",
+  "args": "{shard} {shards} {out} 30 20261455 A=hard B=hard",
+  "shards": 32,
+  "timeoutMin": 240,
+  "purpose": "Hanse phase 0 (Korbi 7 Dec 13:09 local: an engine for Hanse, four players with trading; Hold'em's parked quarter): the bench's noise: Codex's Hard against itself, its randomness salted, so the SE per 1,000 deals is known. Duplicate deals, 30 a shard (150 games, Hard ~13 s a game here)."
+}
