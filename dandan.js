@@ -11,12 +11,14 @@ import { CARDS, DECK, HALVES, NAMES, BASICS, costWords, total, parseCost } from 
 import { nm, defOf, perm, pt, isLand, isCreature, manaAlts, payFrom, topKnown, needType, poolOf, knownIn, knOf, typesOf } from "./dandan-core.js";
 import { same } from "./dandan-spells.js";
 import { seatPage, fillNames } from "./seats-ui.js";
-import { part, choice, action, onPause, isPaused } from "./menu.js";
+import { part, choice, action, toggle, line, onPause, isPaused } from "./menu.js";
 import { offlineLine, refreshAction } from "./pwa.js";
 import { savedName, askName } from "./name.js";
 import { recordResult, recordProgress } from "./results.js";
 import { sextant } from "./loading.js";
 import { createTable3d } from "./dandan-3d.js";
+import { OPPONENTS, COACHES, DEFAULT_OPPONENT, opponentOf, slipFor, floorOf, rated, START, autoElo } from "./dandan-elo.js";
+import { ringsOf } from "./dandan-rings.js";
 import { curveOf, worthDrawing, hasActions, byTurn, momentsOf, linesBetween, MIN_FALL, captionOf, readoutOf, chartSvg, pointAt, BOX, reviewed } from "./dandan-advantage.js";
 
 // Lab mode: lab.html (the owner's game lab, behind the key) sets globalThis.__dandanLab, { engine } the opponent's, before it loads this
@@ -36,12 +38,15 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;",
 // the computer's pace: how long what it does stays on the table before its next move, or until you tap
 const PACES = [["slow", "3 s"], ["tap", "Tap to continue"]];
 const SHOWN_MS = { slow: 3000 };
-// What is fixed here (the Almanac's Dandan lets you choose): the computer plays Hard, thinking as long as it can (the
-// deepest search, up to 2,048 deals a move), there is no coach, revealed cards are not marked (you remember them), the table
-// is always seen in 3D, and always full screen. Only the two switches at the top and the computer's pace are the player's.
+// What is fixed here: the computer thinks as long as it can (the deepest search, up to 2,048 deals a move), revealed cards
+// are not marked (you remember them), the table is always seen in 3D, and always full screen. The player's: the two switches
+// at the top, the computer's pace, and (7 December 2026, Korbi) which engine Monte is, its Elo or Auto, and a coach
+// (dandan-elo.js). The lab keeps its own engine and coaches (dandan-lab.js).
 const saved = read(OPTS, {});
-let opts = { level: "hard", think: "deepest", coach: "off", reveals: false, full: true, view: "3d",
-  hold: !!saved.hold, manual: !!saved.manual, pace: PACES.some(([k]) => k === saved.pace) ? saved.pace : "slow" };
+let opts = { level: "hard", think: "deepest", reveals: false, full: true, view: "3d",
+  hold: !!saved.hold, manual: !!saved.manual, pace: PACES.some(([k]) => k === saved.pace) ? saved.pace : "slow",
+  engine: opponentOf(saved.engine).id, elo: Number.isFinite(saved.elo) ? saved.elo : null, auto: !!saved.auto,
+  coach: !LAB && COACHES.some(([k]) => k === saved.coach) ? saved.coach : "off" };
 // Show revealed cards: never. Nothing marks what you have seen of the other hand or of the library (the cards known
 // there, the top card when it is known): you have to remember
 // A game played again in the lab (dandan-lab.js replay): its view stands in for the live one, nothing can be done on it, and both
@@ -50,9 +55,19 @@ let REPLAY = null;
 const sees = () => !!REPLAY;
 let table3d = null;                                // the 3D view, once the page is wired (the foot of this file)
 const in3d = () => !!table3d;
-const saveOpts = () => write(OPTS, { hold: opts.hold, manual: opts.manual, pace: opts.pace });
+const saveOpts = () => write(OPTS, { hold: opts.hold, manual: opts.manual, pace: opts.pace, engine: opts.engine, elo: opts.elo, auto: opts.auto, coach: opts.coach });
+// ---------- Monte's Elo (dandan-elo.js): set on the slider, or Auto, level with your own rating ----------
+const RATING = "dandan:elo";
+const rating = () => { const r = read(RATING, null); return r && Number.isFinite(r.elo) ? r : { ...START }; };
+/** The Elo Monte plays at now: Auto's, the slider's, or (never set) the engine's full strength. */
+function eloNow() {
+  const full = opponentOf(opts.engine).elo;
+  if (opts.auto) return autoElo(rating(), full);
+  return opts.elo == null ? full : Math.min(full, Math.max(floorOf(full), opts.elo));
+}
+const slipNow = () => (LAB ? 0 : slipFor(eloNow(), opponentOf(opts.engine).elo));
 /** What goes with a game's record: the settings it was played at (in the lab, the engine, the coaches and the flags). */
-const how = () => (lab ? lab.how() : { level: opts.level, think: opts.think, pace: opts.pace, view: opts.view });
+const how = () => (lab ? lab.how() : { level: opts.level, think: opts.think, pace: opts.pace, view: opts.view, engine: opts.engine, elo: eloNow(), auto: opts.auto, coach: opts.coach });
 
 let toastTimer = 0;
 function toast(msg, ms = 2600) {
@@ -135,7 +150,8 @@ const gameRecord = (v, state = v?.state) => (v?.G ? { seed: v.G.seed, seq: v.G.s
 function askMove(state, seat) {
   const wk = botWorker();
   if (!wk) return Promise.resolve({ error: "no worker" });
-  return new Promise(res => { const id = ++wk.n; wk.waiting.set(id, res); wk.w.postMessage({ id, kind: "move", state, seat, depth: opts.think, game: gameRecord(V, state), ...(LAB ? { engine: LAB.engine } : {}) }); });   // the record: Zero's Scry follows the game
+  return new Promise(res => { const id = ++wk.n; wk.waiting.set(id, res); wk.w.postMessage({ id, kind: "move", state, seat, depth: opts.think, game: gameRecord(V, state),
+    ...(LAB ? { engine: LAB.engine } : { slip: slipNow(), ...(opts.engine !== DEFAULT_OPPONENT ? { engine: opts.engine } : {}) }) }); });   // the record: Zero's Scry follows the game
 }
 /** A position's key: the state as the runner hands it to the computer (FNV-1a of its JSON). */
 function keyOf(state) {
@@ -180,13 +196,13 @@ function holdForBot() {
   if (lab && !lab.coverOn() && coverOnly(v.state)) return false;   // switched off in the lab mid-game: its pass comes at once (pageRules.bot)
   if (botAsked !== key) {
     botAsked = key;
-    const engine = LAB?.engine, at = performance.now();
+    const engine = LAB?.engine ?? opts.engine, at = performance.now();
     if (coverOnly(v.state)) {
       setTimeout(() => { botMoves.set(key, { t: "pass" }); if (botMoves.size > 40) botMoves.delete(botMoves.keys().next().value); page.runner.kick(); }, coverWait(v.state, v.toMove));
       return true;
     }
     askMove(v.state, v.toMove).then(({ move, error }) => {
-      if (LAB && LAB.engine !== engine) { botAsked = ""; page.runner.kick(); return; }   // the lab changed the opponent meanwhile: its answer is for another engine
+      if ((LAB?.engine ?? opts.engine) !== engine) { botAsked = ""; page.runner.kick(); return; }   // the opponent changed meanwhile: its answer is for another engine
       if (move && !v.state.pending) noteThink(v.state, v.toMove, performance.now() - at);
       if (move) { botMoves.set(key, move); if (botMoves.size > 40) botMoves.delete(botMoves.keys().next().value); }
       else if (error) { console.warn("dandan: the worker's move failed", error); workers.bot = false; }
@@ -264,6 +280,44 @@ function goOn() {
   page.runner.kick();
 }
 
+const decisionOf = v => `${v.G.seq}:${v.G.n}`;
+/** Whether the decision now is yours: priority, or a question put to you. */
+const myDecision = () => !!V?.G && V.seat != null && !V.over && V.toMove === V.seat;
+const RING = new Set();                            // the coach's pick (the lab's coaches, or the live game's below)
+
+// ---------- the live game's coach (7 Dec 2026, Korbi: Monte Zero among the coaches) ----------
+// At each decision of yours the chosen engine is asked in a worker of its own (so Monte's move never waits behind it), at Deep;
+// its pick is ringed on the table, as the lab's coaches are. A decision that has passed drops its question.
+let coachKey = "", coachW = null;
+function coachWorker() {
+  if (!coachW) {
+    try {
+      const w = new Worker(new URL("./dandan-worker.js", import.meta.url), { type: "module" }), waiting = new Map();
+      w.onmessage = e => { const f = waiting.get(e.data.id); waiting.delete(e.data.id); f?.(e.data); };
+      w.onerror = () => { for (const f of waiting.values()) f({ error: "no worker" }); waiting.clear(); };
+      coachW = { w, waiting, n: 0 };
+    } catch { return null; }
+  }
+  return coachW;
+}
+function coach(v) {
+  if (LAB) return;
+  const k = opts.coach !== "off" && !REPLAY && v?.G && v.seat != null && !v.over && v.toMove === v.seat ? decisionOf(v) : "";
+  if (k === coachKey) return;
+  coachKey = k;
+  RING.clear();
+  if (coachW?.waiting.size) { coachW.w.terminate(); for (const f of coachW.waiting.values()) f({ error: "stopped" }); coachW = null; }
+  const wk = k && coachWorker();
+  if (!wk) return;
+  const state = v.state, seat = v.seat, id = ++wk.n;
+  wk.waiting.set(id, ({ result }) => {
+    if (coachKey !== k || !result?.move) return;
+    for (const r of ringsOf(result.move, state, seat)) RING.add(r);
+    draw();
+  });
+  wk.w.postMessage({ id, kind: "think", state, seat, depth: "deep", engine: opts.coach, game: gameRecord(v, state) });
+}
+
 page = seatPage({
   rules: pageRules, id: LAB ? "dandan-lab" : "dandan", pace: paceNow, botName: () => "Monte", level: () => opts.level, name: savedName() || "You",
   // Hard works its move out while a tap is awaited, so it comes the moment you tap
@@ -286,15 +340,11 @@ page = seatPage({
       closeCard();
     }
     lab?.onView(v);
+    coach(v);
     draw();
   },
   onOver, toast,
 });
-
-const decisionOf = v => `${v.G.seq}:${v.G.n}`;
-/** Whether the decision now is yours: priority, or a question put to you. */
-const myDecision = () => !!V?.G && V.seat != null && !V.over && V.toMove === V.seat;
-const RING = new Set();                            // no coach to ring its move: the table's drawing keeps the hook
 
 // ---------- the table, drawn ----------
 const canAct = () => !REPLAY && V?.G && V.seat != null && !S().over && !S().pending && S().prio === V.seat;
@@ -1020,6 +1070,10 @@ $("viewDlg").addEventListener("close", () => { VIEW = ""; });
 function onOver(v) {
   if (v.seat == null) return;
   recordResult(v, how());
+  if (!LAB && !REPLAY) {   // your rating moves with every game against the Elo Monte played at
+    const w = v.state.winner;
+    write(RATING, rated(rating(), eloNow(), w === v.seat ? 1 : w == null || w < 0 ? 0.5 : 0));
+  }
   setTimeout(() => { if (V?.over) showEnd(V); }, 1100);
 }
 // the end of a game: who won and why, how the game went (the judge's chance of winning after each action that settled and
@@ -1180,11 +1234,39 @@ function openMenu() {
   // ends it (or from the buttons under a finished table)
   if (mayConcede()) play.append(action("Concede", concede, ""));
   play.append(action(`Name: ${page.name}`, changeName, "link"));
+  if (!LAB) monteMenu(body);
   const set = part(body, "settings");
   set.append(choice("Computer's pace", PACES, opts.pace, v => { opts.pace = v; saveOpts(); draw(); page.runner.kick(); }));
   set.append(refreshAction(toast));
   offlineLine(part(body, "about"));
   if (!$("menuDlg").open) $("menuDlg").showModal();
+}
+
+/** The menu's Monte part: which engine, its Elo (a slider, or Auto), and the coach. A change counts from Monte's next move. */
+function monteMenu(body) {
+  const box = part(body, "play");
+  const changed = () => { saveOpts(); botMoves.clear(); botAsked = ""; coachKey = ""; coach(V); draw(); page.runner.kick(); };
+  box.append(choice("Monte", OPPONENTS.map(o => [o.id, o.name]), opts.engine, v => { opts.engine = v; changed(); paint(); }));
+  const row = document.createElement("div"), slider = document.createElement("input"), out = document.createElement("span");
+  row.className = "menu-row dd-elo";
+  slider.type = "range"; slider.step = "10";
+  slider.setAttribute("aria-label", "Monte's Elo");
+  out.className = "dd-elo-out";
+  const label = document.createElement("span");
+  label.className = "menu-label"; label.textContent = "Elo";
+  row.append(label, slider, out);
+  const auto = toggle("Auto: level with your rating", opts.auto, on => { opts.auto = on; changed(); paint(); });
+  const note = line("");
+  function paint() {
+    const full = opponentOf(opts.engine).elo, now = eloNow(), r = rating();
+    slider.min = String(floorOf(full)); slider.max = String(full); slider.value = String(now); slider.disabled = opts.auto;
+    out.textContent = now >= full ? `${now} (full)` : String(now);
+    note.textContent = `Your rating ${r.elo} after ${r.games} game${r.games === 1 ? "" : "s"}. Below full strength Monte plays some moves at random; Elo is the lab's ladder (Medium tempo 1200).`;
+  }
+  slider.addEventListener("input", () => { opts.elo = Number(slider.value); out.textContent = String(opts.elo); });
+  slider.addEventListener("change", () => { opts.elo = Number(slider.value); changed(); paint(); });
+  box.append(row, auto, note, choice("Coach", COACHES, opts.coach, v => { opts.coach = v; changed(); }));
+  paint();
 }
 
 // ---------- the buttons at the top: hold priority, tap my own lands ----------
@@ -1243,6 +1325,7 @@ function showReplay(v) {
   else return;
   ui = blank(); uiKey = ""; closeView(); closeCard();
   lab?.onView(V);
+  coach(V);
   draw();
 }
 lab?.attach({

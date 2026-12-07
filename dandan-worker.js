@@ -8,12 +8,15 @@
 // the retrained judge, say) and "think" is that engine's weighing, answered as { id, result: { move, chance, list } }. A request
 // with no engine (the live game) is answered by the live engine (LIVE_ENGINE: Monte Scry Zero since 15 November 2026, which needs
 // the game record, `game`, for its Scry; Hard with S5 + keep net before it, S4 d before that, v14 before that). The coach's
-// weighing (think, check) and the review stay Hard with the live judge (S5).
+// weighing (think, check) and the review stay Hard with the live judge (S5). Since 7 Dec 2026 the live game sends `engine`
+// too when the player picked another opponent or a coach (dandan-elo.js), and `slip` with its moves when Monte plays below
+// full strength.
 import { think, thinkMove, coachBudget, BUDGET, DEPTH } from "./dandan-think.js";
 import { engineOf, engineMove, decide, judgeOf, keepNet, LIVE_JUDGE, LIVE_ENGINE } from "./dandan-engines.js";
 import { shownRules } from "./dandan-rules.js";
 import { newRecord, applyMove } from "./seats.js";
 import { flawAt } from "./dandan-flaws.js";
+import { zeroOptions } from "./dandan-zero.js";
 import { winChance } from "./dandan-eval.js";
 
 // ---------- a finished game rated again (12 November 2026, the planning chat; Korbi: show that it is still being evaluated) ----------
@@ -51,8 +54,10 @@ async function review(id, game) {
 }
 
 onmessage = async e => {
-  const { id, kind, state, seat, move, depth, engine, game } = e.data;   // game: the record so far, for Zero's Scry (dandan-engines.js)
+  const { id, kind, state, seat, move, depth, engine, game, slip } = e.data;   // game: the record so far, for Zero's Scry (dandan-engines.js)
   try {
+    // below full strength (the live game's Elo, dandan-elo.js): with chance `slip`, a legal move at random and no search
+    if (kind === "move" && slip > 0 && Math.random() < slip) { const all = zeroOptions(state, seat); return postMessage({ id, move: all[Math.floor(Math.random() * all.length)] }); }
     if (kind === "review") return await review(id, e.data.game);
     if (engine) {
       const eng = engineOf(engine);
