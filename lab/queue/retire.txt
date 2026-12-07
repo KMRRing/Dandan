@@ -89,3 +89,6 @@ skn-self-10  # 2026-11-25T23:53Z (Fable 23:30Z): Monte zero data retired, retarg
 ch-g21  # 3 Dec 05:55Z (Fable 04:15Z): self-play moves to 1,600; replaced by ch-g21s after 2 of 64 shards
 ch-g24  # 4 Dec 17:45Z: g24 failed gate 1 (0.473 vs g23, -19 Elo, -3.6 SE); its self-play is not used
 ch-g26b  # 6 Dec 18:30Z: g27 replaced g26a as best; backfill moves to ch-g27 (games done so far stay usable)
+ld-floor-2v1-d2  # 6 Dec 23:26Z Fable: a 1M-node round won't finish; sampled reads instead
+ld-floor-2v1-d3
+ld-floor-2v1-d4
