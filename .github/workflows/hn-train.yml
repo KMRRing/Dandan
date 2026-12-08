@@ -1,11 +1,15 @@
 name: Hanse train
 # One PPO iteration of Hanse (Fable 7 Dec 2026 13:40Z; lab/hanse/hn-league.md): fetch the rollout jobs' rows, train the
-# net that played them (warm start, so PPO's ratios start at 1), commit it as lab/hanse/nets/<name>.json.
+# net that played them (warm start, so PPO's ratios start at 1), commit it as lab/hanse/nets/<name>.json. With `iters`, the
+# runner then plays the next rollouts itself and trains again, that many times: a rollout iteration is ~2 min of the
+# runner's cores (0.55 s a game) against ~8 min of PPO, so the fleet's round trip would only add hours (8 Dec).
 on:
   workflow_dispatch:
     inputs:
       name: { description: "Commit the net as lab/hanse/nets/<name>.json; empty commits nothing", required: false, default: "" }
-      jobs: { description: "Rollout jobs (hn-rollout.mjs), comma-separated", required: true, default: "hn-m0" }
+      jobs: { description: "Rollout jobs (hn-rollout.mjs), comma-separated; empty: start from init with the runner's own rollouts", required: false, default: "" }
+      iters: { description: "Further self-play iterations on the runner (rollouts, then PPO), each warm from the last", required: false, default: "0" }
+      games: { description: "Self-play games an iteration on the runner (4 seats, every seat recorded)", required: false, default: "224" }
       init: { description: "The net that played the rollouts (a path in the repo), empty for a fresh one", required: false, default: "" }
       args: { description: "More hn_ppo.py arguments", required: false, default: "--epochs 3" }
 permissions:
@@ -24,6 +28,7 @@ jobs:
         env:
           LAB_READ_KEY: "${{ secrets.LAB_READ_KEY }}"
           LAB_BUCKET: dandan-lab-807207481983
+        if: inputs.jobs != ''
         run: |
           printf '%s' "$LAB_READ_KEY" > "$RUNNER_TEMP/key.json"
           LAB_KEY="$RUNNER_TEMP/key.json" node lab/schafkopf/sk-fetch.mjs "$RUNNER_TEMP/games" "${{ inputs.jobs }}" | tee -a "$GITHUB_STEP_SUMMARY"
@@ -33,7 +38,23 @@ jobs:
           pip install -q numpy torch --index-url https://download.pytorch.org/whl/cpu
           set -o pipefail
           init=""; if [ -n "${{ inputs.init }}" ]; then init="--init ${{ inputs.init }}"; fi
-          python3 lab/hanse/hn_ppo.py "$RUNNER_TEMP/games" ${{ inputs.args }} $init --name "${{ inputs.name || 'trial' }}" --out "$RUNNER_TEMP/net.json" | tee "$RUNNER_TEMP/log.txt"
+          name="${{ inputs.name || 'trial' }}"; case "$name" in *[!A-Za-z0-9._-]*) echo "bad name"; exit 1;; esac
+          case "${{ inputs.iters }}${{ inputs.games }}" in *[!0-9]*) echo "bad iters/games"; exit 1;; esac
+          mkdir -p lab/hanse/nets
+          if [ -n "${{ inputs.jobs }}" ]; then
+            python3 lab/hanse/hn_ppo.py "$RUNNER_TEMP/games" ${{ inputs.args }} $init --name "$name" --out "$RUNNER_TEMP/net.json" | tee "$RUNNER_TEMP/log.txt"
+          else cp "${{ inputs.init }}" "$RUNNER_TEMP/net.json"; fi
+          cores=$(nproc)
+          for i in $(seq 1 "${{ inputs.iters }}"); do
+            cp "$RUNNER_TEMP/net.json" lab/hanse/nets/_cur.json; rm -rf "$RUNNER_TEMP/it"; mkdir -p "$RUNNER_TEMP/it"
+            per=$(( (${{ inputs.games }} + cores - 1) / cores ))
+            for k in $(seq 0 $((cores - 1))); do node lab/hn-rollout.mjs $k $cores "$RUNNER_TEMP/it/part-$k.jsonl" $per $((20261500 + 100 * i + k)) main=lab/hanse/nets/_cur.json opp=main,main,main & done; wait
+            echo "iteration $i:" | tee -a "$RUNNER_TEMP/log.txt"
+            python3 lab/hanse/hn_ppo.py "$RUNNER_TEMP/it" ${{ inputs.args }} --init lab/hanse/nets/_cur.json --name "$name-i$i" --out "$RUNNER_TEMP/net.json" | tail -3 | tee -a "$RUNNER_TEMP/log.txt"
+            # every fifth iteration is kept as a past main for the league's opponents (hn-league.md)
+            if [ $((i % 5)) -eq 0 ]; then cp "$RUNNER_TEMP/net.json" "lab/hanse/nets/$name-i$i.json"; fi
+          done
+          rm -f lab/hanse/nets/_cur.json
           { echo '```'; cat "$RUNNER_TEMP/log.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with: { name: hn-net, path: "${{ runner.temp }}/net.json" }
@@ -44,6 +65,6 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add lab/hanse/nets
-          git commit -q -m "Hanse net trained on GitHub: ${{ inputs.name }} (${{ inputs.jobs }})" || exit 0
+          git commit -q -m "Hanse net trained on GitHub: ${{ inputs.name }} (${{ inputs.jobs || inputs.init }}, ${{ inputs.iters }} more iterations)" || exit 0
           for i in 1 2 3 4 5 6 7 8; do if git pull -q --rebase origin main && git push -q origin HEAD:main; then exit 0; fi; git rebase --abort 2>/dev/null || true; sleep $((5 + RANDOM % 20)); done
           exit 1

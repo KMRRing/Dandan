@@ -1,0 +1,8 @@
+{
+  "id": "a-hn-gate-random",
+  "script": "hn-rollout.mjs",
+  "args": "{shard} {shards} {out} 10 20261490 main=random opp=bot:hard,bot:hard,bot:hard greedy=1 record=0",
+  "shards": 20,
+  "timeoutMin": 60,
+  "purpose": "Hanse gate (hn-league.md): random against three Hard bots, 200 games, seats rotating; win share against the 25% chance share. The floor: uniform-random play."
+}

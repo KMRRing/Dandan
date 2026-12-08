@@ -1,0 +1,8 @@
+{
+  "id": "a-hn-gate-m1",
+  "script": "hn-rollout.mjs",
+  "args": "{shard} {shards} {out} 10 20261490 main=lab/hanse/nets/m1.json opp=bot:hard,bot:hard,bot:hard greedy=1 record=0",
+  "shards": 20,
+  "timeoutMin": 60,
+  "purpose": "Hanse gate (hn-league.md): m1 against three Hard bots, 200 games, seats rotating; win share against the 25% chance share. m1 is one PPO iteration on random self-play: a first reading of the curve, not a gate to pass."
+}
