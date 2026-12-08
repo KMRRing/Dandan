@@ -9,6 +9,7 @@ on:
       init: { description: "Previous generation's net (a path in the repo), empty for none", required: false, default: "" }
       args: { description: "More ch_train.py arguments", required: false, default: "--epochs 2 --h 256,128" }
       qjobs: { description: "Reanalysis jobs with the games' root values (ch-reanalyse.mjs), passed as --q-dir; empty for none", required: false, default: "" }
+      held: { description: "A job whose games make the fixed held-out set (--held-dir; Fable 8 Dec 00:00Z); empty: a share of the training games", required: false, default: "" }
 permissions:
   contents: write
 jobs:
@@ -29,6 +30,7 @@ jobs:
           printf '%s' "$LAB_READ_KEY" > "$RUNNER_TEMP/key.json"
           LAB_KEY="$RUNNER_TEMP/key.json" node lab/schafkopf/sk-fetch.mjs "$RUNNER_TEMP/games" "${{ inputs.jobs }}" | tee -a "$GITHUB_STEP_SUMMARY"
           if [ -n "${{ inputs.qjobs }}" ]; then LAB_KEY="$RUNNER_TEMP/key.json" node lab/schafkopf/sk-fetch.mjs "$RUNNER_TEMP/q" "${{ inputs.qjobs }}" | tee -a "$GITHUB_STEP_SUMMARY"; fi
+          if [ -n "${{ inputs.held }}" ]; then LAB_KEY="$RUNNER_TEMP/key.json" node lab/schafkopf/sk-fetch.mjs "$RUNNER_TEMP/held" "${{ inputs.held }}" | tee -a "$GITHUB_STEP_SUMMARY"; fi
           rm -f "$RUNNER_TEMP/key.json"
       - name: Train
         run: |
@@ -36,6 +38,7 @@ jobs:
           set -o pipefail
           init=""; if [ -n "${{ inputs.init }}" ]; then init="--init ${{ inputs.init }}"; fi
           if [ -n "${{ inputs.qjobs }}" ]; then init="$init --q-dir $RUNNER_TEMP/q"; fi
+          if [ -n "${{ inputs.held }}" ]; then init="$init --held-dir $RUNNER_TEMP/held"; fi
           python3 lab/chess/ch_train.py "$RUNNER_TEMP/games" ${{ inputs.args }} $init --name "${{ inputs.name || 'trial' }}" --out "$RUNNER_TEMP/net.json" | tee "$RUNNER_TEMP/log.txt"
           { echo '```'; cat "$RUNNER_TEMP/log.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4

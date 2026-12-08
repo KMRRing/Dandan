@@ -15,6 +15,8 @@ ap.add_argument("folder"); ap.add_argument("--out", required=True); ap.add_argum
 ap.add_argument("--h", default="256,128"); ap.add_argument("--epochs", type=int, default=2); ap.add_argument("--lr", type=float, default=1e-3)
 ap.add_argument("--batch", type=int, default=512); ap.add_argument("--name", default="net"); ap.add_argument("--last", type=int, default=0)
 ap.add_argument("--hold", type=float, default=0.05, help="share of games held out for the losses")
+ap.add_argument("--held-dir", default="", help="a fixed held-out set instead (Fable 8 Dec 00:00Z): games from this folder, never trained on; --hold is then unused")
+ap.add_argument("--held-n", type=int, default=2000, help="with --held-dir: its games with the lowest seeds, this many")
 ap.add_argument("--per-game", type=int, default=0, help="positions drawn from each game an epoch (0: all); a game's positions share one result, so all of them let the value learn the game, not the position")
 ap.add_argument("--wd", type=float, default=1e-4)
 ap.add_argument("--pw", type=float, default=1.0, help="the policy loss's weight against the value's")
@@ -27,10 +29,13 @@ ap.add_argument("--aux", action="store_true", help="auxiliary outputs (g4w): win
 a = ap.parse_args()
 torch.manual_seed(1); random.seed(1)
 
-games = []
-for f in sorted(glob.glob(os.path.join(a.folder, "**", "*.jsonl"), recursive=True)):
-    for line in open(f):
-        if line.startswith("{"): games.append(json.loads(line))
+def read_games(folder):
+    out = []
+    for f in sorted(glob.glob(os.path.join(folder, "**", "*.jsonl"), recursive=True)):
+        for line in open(f):
+            if line.startswith("{"): out.append(json.loads(line))
+    return out
+games = read_games(a.folder)
 if a.q_dir:
     qs = {}
     for f in glob.glob(os.path.join(a.q_dir, "**", "*.jsonl"), recursive=True):
@@ -42,8 +47,14 @@ if a.q_dir:
 games.sort(key=lambda g: g["seed"])
 if a.last: games = games[-a.last:]
 random.shuffle(games)
-cut = max(1, int(len(games) * a.hold))
-splits = {"held": games[:cut], "train": games[cut:]}
+if a.held_dir:
+    fixed = sorted(read_games(a.held_dir), key=lambda g: g["seed"])[:a.held_n]
+    ids = {g["seed"] for g in fixed}
+    splits = {"held": fixed, "train": [g for g in games if g["seed"] not in ids]}
+    print(f"ch_train: fixed held-out set, {len(fixed)} games from {a.held_dir}, seeds {fixed[0]['seed']} to {fixed[-1]['seed']}", flush=True)
+else:
+    cut = max(1, int(len(games) * a.hold))
+    splits = {"held": games[:cut], "train": games[cut:]}
 how = {}
 for g in games: how[g["how"]] = how.get(g["how"], 0) + 1
 print(f"ch_train: {len(games)} games, {sum(len(g['positions']) for g in games)} positions; ended by {how}; "
