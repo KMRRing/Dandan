@@ -7,7 +7,7 @@ import { Board, uci } from "./ch-board.js";
 import { evaluate, features, moveIndex } from "./ch-net.js";
 import { seeded } from "../../seats.js";
 
-export const DEFAULTS = { keep: 0, sims: 160, cpuct: 1.5, alpha: 0.3, noise: 0.25, temperatureFor: 30, cap: 300, resign: -0.9, resignAfter: 3, noResign: 0.1 };
+export const DEFAULTS = { keep: 0, sims: 160, cpuct: 1.5, alpha: 0.3, noise: 0.25, temperatureFor: 30, cap: 300, resign: -0.9, resignAfter: 3, noResign: 0.1, gamma: 1 };
 
 /** A position's key for repetition: placement, side, castling, en passant square. */
 export const keyOf = b => { let k = ""; for (let s = 0; s < 120; s++) { if (s & 0x88) { s += 7; continue; } k += String.fromCharCode(48 + b.sq[s]); } return k + b.side + b.castle + b.ep; };
@@ -83,8 +83,11 @@ export function search(b, net, history, opts = DEFAULTS, rng = Math.random, nois
       node = node.kids[bi];
       path.push(node);
     }
-    // back up: v is the value for the side to move at the leaf; each ply above turns it over
-    for (let i = path.length - 1; i >= 0; i--) { path[i].N++; path[i].W += v; v = -v; }
+    // back up: v is the value for the side to move at the leaf; each ply above turns it over and, with gamma under 1, shrinks
+    // it a little, so a win sooner is worth more than the same win later (Fable 8 Dec 07:58Z: g29b at 1,600 played h3 over a
+    // mate in one, both "a win"; generic, no chess in it). A terminal's value stays exact where it is found.
+    const g = opts.gamma ?? 1;
+    for (let i = path.length - 1; i >= 0; i--) { path[i].N++; path[i].W += v; v = -v * g; }
     for (let i = 1; i < path.length; i++) b.unmake();
   }
   return { moves: root.moves, visits: root.kids.map(k => k.N), value: root.Q };

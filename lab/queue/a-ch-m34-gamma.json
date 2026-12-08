@@ -1,0 +1,8 @@
+{
+  "id": "a-ch-m34-gamma",
+  "script": "ch-match.mjs",
+  "args": "{shard} {shards} {out} 16 20261472 a=lab/chess/nets/g29b.json b=lab/chess/nets/g29b.json sims=1600 gamma=0.999 bgamma=1 open=6 cap=300",
+  "shards": 50,
+  "timeoutMin": 90,
+  "purpose": "Chess, the search's per-ply discount (Fable 8 Dec 07:58Z): g29b searching with gamma 0.999 (a win sooner worth more; terminals exact) against g29b without, same net, 800 pairs at 1,600 simulations. Pass: no loss beyond 2 SE and fewer ply-cap/repetition draws (g29b's gate: 18.7%); then self-play runs with it. Locally it turns g29b's h3 into the mate in one at 1,600. Tier a: a gate, ahead of the chess backfill."
+}

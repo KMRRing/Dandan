@@ -1,0 +1,8 @@
+{
+  "id": "ch-r29-s4800-arasan4",
+  "script": "ch-match.mjs",
+  "args": "{shard} {shards} {out} 10 20261473 a=lab/chess/nets/g29b.json b=arasan:4 sims=4800 open=6 cap=600",
+  "shards": 16,
+  "timeoutMin": 240,
+  "purpose": "Chess, g29b's outside read as Codex plays it (Fable 07:58Z: Arasan 3 is near the top of its range for us): 160 pairs against Arasan level 4 (Club, 1,600) at 4,800 simulations, against g27's 55.3% (FULL_ELO 1,637). Inside the 4% line."
+}

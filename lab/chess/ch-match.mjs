@@ -4,7 +4,7 @@
 // opening's luck cancels. No noise, the most visited move. Each line a game: the pair, A's colour, A's score (1, ½, 0), how it
 // ended (mate, stalemate, fifty, bare, repetition, cap), A's material lead at the end, the moves.
 // usage: node lab/chess/ch-match.mjs <shard> <shards> <out> <pairs> <first seed> a=<net file|untrained> b=<net file|untrained|arasan:<level>>
-//        [sims=160] [bsims=<B's sims>] [open=6] [cap=300]
+//        [sims=160] [bsims=<B's sims>] [open=6] [cap=300] [gamma=1] [bgamma=<B's gamma>] (gamma: the search's per-ply discount)
 import fs from "node:fs";
 import { Board, uci } from "./ch-board.js";
 import { loadNet } from "./ch-net.js";
@@ -16,18 +16,19 @@ const netOf = f => (f && f !== "untrained" ? loadNet(JSON.parse(fs.readFileSync(
 const sims = Number(arg("sims", 160)), open = Number(arg("open", 6)), cap = Number(arg("cap", 300));
 const START = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 
-async function player(spec, n) {
+async function player(spec, n, gamma) {
   if (spec.startsWith("arasan:")) {
     const { Engine, levelMove } = await import("./codex/uci.js"), { arasanWorker } = await import("./codex/tests/gambit-uci-node.js");
     const { levelById } = await import("./codex/gambit-levels.js"), level = levelById(spec.slice(7)), engine = new Engine(arasanWorker);
     await engine.start();
     return { name: `arasan ${level.id} (${level.rating})`, move: async (b, hist, played, rng) => (await levelMove(engine, level, { fen: START, moves: played, rand: rng })).move };
   }
-  const net = netOf(spec), opts = { ...DEFAULTS, sims: n };
+  const net = netOf(spec), opts = { ...DEFAULTS, sims: n, gamma };
   return { name: net?.name || "untrained", move: async (b, hist) => { const r = search(b, net, hist, opts, Math.random, false); return uci(r.moves[r.visits.indexOf(Math.max(...r.visits))]); } };
 }
 
-const A = await player(arg("a", "untrained"), sims), B = await player(arg("b", "untrained"), Number(arg("bsims", sims)));
+const gamma = Number(arg("gamma", 1));
+const A = await player(arg("a", "untrained"), sims, gamma), B = await player(arg("b", "untrained"), Number(arg("bsims", sims)), Number(arg("bgamma", 1)));
 fs.writeFileSync(out, "");
 for (let p = 0; p < Number(pairs); p++) {
   const seed = mix(mix(Number(seed0), Number(shard)), p);
