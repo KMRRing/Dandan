@@ -1,0 +1,8 @@
+{
+  "id": "ch-r29-arasan3",
+  "script": "ch-match.mjs",
+  "args": "{shard} {shards} {out} 10 20261434 a=lab/chess/nets/g29b.json b=arasan:3 sims=1600 open=6 cap=600",
+  "shards": 32,
+  "timeoutMin": 120,
+  "purpose": "Chess, g29b's outside read: against Arasan level 3 (Casual, 1,300), 320 pairs at 1,600 simulations, as g27's ch-r27-arasan3 (77.3%) and g28's. An outside opponent, inside the 4%."
+}

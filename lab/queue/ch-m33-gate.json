@@ -1,0 +1,8 @@
+{
+  "id": "ch-m33-gate",
+  "script": "ch-match.mjs",
+  "args": "{shard} {shards} {out} 25 20261433 a=lab/chess/nets/g29b.json b=lab/chess/nets/g27.json sims=1600 open=6 cap=300",
+  "shards": 64,
+  "timeoutMin": 120,
+  "purpose": "Chess, g29b's gate part 1 (Fable 8 Dec 00:00Z: on-policy, gated on the fixed ch-g27i held-out set): g29b (from g27 on g27's own games ch-g27c..h, lr 9e-5) beat g27 there, policy CE 2.1101 vs 2.1470, value MSE 0.6061 vs 0.6089 (sum 2.7162 vs 2.7559; g28 2.7274, g29a 2.7196). Against the best, g27: 1,600 pairs at 1,600 simulations."
+}
