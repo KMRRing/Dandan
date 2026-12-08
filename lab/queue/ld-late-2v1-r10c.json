@@ -1,0 +1,8 @@
+{
+  "id": "ld-late-2v1-r10c",
+  "script": "ld-late-labels.mjs",
+  "args": "{shard} {shards} {out} 2 1 blueprint=lab/liars/nets/2v1-p11.json rows=120 cap=50000 iters=200 seed=13",
+  "shards": 150,
+  "timeoutMin": 75,
+  "purpose": "Liar's Dice 2v1 exact late labels, seed 13, 150 x 120 rows (r10b retired 20:10Z over the worker drops). Local peak RSS: 15 rows 553 MB, 30 rows 625 MB, 60 rows 625 MB, so memory plateaus near 0.63 GB and doesn't grow with rows; a shard fits a 2 GB slot with room. The drops' cause is still open (ops)."
+}
