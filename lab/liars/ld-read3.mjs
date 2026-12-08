@@ -18,6 +18,10 @@
 // .jsonl under a dir, and the decision lines aren't rows). height=2,3 samples decisions at several heights; per= is the cuts
 // kept a decision, so a larger per is more rows a solve. nomodicum=1 skips Modicum (its load and its re-solve, most of a
 // decision's time once the rows are the point): the decision lines then carry no kl or modicum shares.
+// label=net (Fable 10:14Z, rebel2 step 2): with rows=1 and cutheight=3, the cuts sampled are only those at that height, and
+// one NOT under the exact limit is labelled by a depth-2 solve from it (`passes`) with the net at lnet=<json> at its own
+// cuts, which land at height >= cutheight + 1 or stay at cutheight on a higher face (the row's `lift` is the share of
+// those queries at a greater height), rather than by the vnet depth-4 solve the error is read on. Such a row is tagged by:"net".
 import fs from "node:fs";
 import { hands, lazyTree, solveSubgame } from "./ld-engine.mjs";
 import { inputOf, mass, valueNet } from "./ld-value.mjs";
@@ -31,6 +35,8 @@ const j = JSON.parse(fs.readFileSync(opt("vnet", "lab/liars/nets/2v1-rebel1.json
 const front = frontierOf(j, H, bids), net = valueNet(j, H, bids);
 const xiters = opt("xiters", "").split(",").filter(Boolean).map(Number), exactOnly = opt("exactonly", "0") === "1";
 const passes = Number(opt("passes", 100)), cap = Number(opt("exact", 50000)), per = Number(opt("per", 2)), heights = opt("height", "2").split(",").map(Number), eps = 1e-3;
+const labelNet = opt("label", "") === "net", cutHeights = opt("cutheight", "").split(",").filter(Boolean).map(Number);
+const lfront = labelNet ? frontierOf(JSON.parse(fs.readFileSync(opt("lnet", ""), "utf8")), H, bids) : null;
 const writeRows = opt("rows", "0") === "1", rowsOut = opt("rowsout", `${out}.rows.jsonl`), noModicum = opt("nomodicum", "0") === "1";
 const modicum = noModicum ? null : makePlayer({ a, b, blueprint: opt("blueprint", "lab/liars/nets/2v1-p11.json"), passes: Number(opt("mpasses", 30)), top: Number(opt("top", 8)) });
 const rng = seeded(Number(seed) * 7919 + Number(shard));
@@ -40,21 +46,30 @@ function small(n) { let left = cap; const walk = m => { if (--left <= 0) return;
 function hybrid(n, ranges) {
   if (small(n)) return { ...solveSubgame(n, H, ranges, { iters: 200 }), cuts: [], exact: true };
   const seen = []; let calls = 0;
-  const asked = (m, reach) => { const i = calls++ < per ? seen.length : Math.floor(rng() * calls); if (i < per) seen[i] = { n: m, reach: reach.map(x => [...x]) }; return front(m, reach); };
+  const asked = (m, reach) => { if (!cutHeights.length || cutHeights.includes(heightOf(m))) sample(m, reach); return front(m, reach); };
+  const sample = (m, reach) => { const i = calls++ < per ? seen.length : Math.floor(rng() * calls); if (i < per) seen[i] = { n: m, reach: reach.map(x => [...x]) }; };
   return { ...solveSubgame(n, H, ranges, { iters: passes, depth: 2, frontier: asked }), cuts: seen, calls, exact: false };
 }
 /** The net's error at a cut against its label (normalised as ld-rebel-sampled.mjs's errorOn), and how it was labelled. */
 function label({ n, reach }) {
   const fl = reach.map(x => floored(x, eps)), exact = small(n);
   const { values } = exact ? solveSubgame(n, H, fl, { iters: 200 }) : solveSubgame(n, H, fl, { iters: passes, depth: 4, frontier: front });
+  let y = values, lift;
+  if (labelNet && !exact) {
+    // the labeller's own cuts, counted once each, to check that they sit above the row's height
+    const asked = new Set(), h0 = heightOf(n), note = m => asked.add(m);
+    const counting = Object.assign((m, r, ...rest) => { note(m); return lfront(m, r, ...rest); }, lfront.batch && { batch: list => { list.forEach(({ n: m }) => note(m)); return lfront.batch(list); } });
+    y = solveSubgame(n, H, fl, { iters: passes, depth: 2, frontier: counting }).values;
+    lift = +([...asked].filter(m => heightOf(m) > h0).length / (asked.size || 1)).toFixed(3);
+  }
   const v = net(n, fl);
   let e = 0, k = 0;
   for (const s of [0, 1]) { const m = mass(H, 1 - s, fl[1 - s]) || 1; values[s].forEach((x, i) => { e += Math.abs(v[s][i] - x) / m; k++; }); }
-  if (writeRows && exact) {
-    const y = [0, 1].flatMap(s => { const m = mass(H, 1 - s, fl[1 - s]) || 1; return values[s].map(x => +(x / m).toFixed(5)); });
-    fs.appendFileSync(rowsOut, JSON.stringify({ x: inputOf(n, fl, H, bids).map(x => +x.toFixed(5)), y, hist: n.hist.trim(), height: heightOf(n) }) + "\n");
+  if (writeRows && (exact || lift !== undefined)) {
+    const row = [0, 1].flatMap(s => { const m = mass(H, 1 - s, fl[1 - s]) || 1; return y[s].map(x => +(x / m).toFixed(5)); });
+    fs.appendFileSync(rowsOut, JSON.stringify({ x: inputOf(n, fl, H, bids).map(x => +x.toFixed(5)), y: row, hist: n.hist.trim(), height: heightOf(n), ...(lift !== undefined ? { by: "net", lift } : {}) }) + "\n");
   }
-  return { err: +(e / k).toFixed(5), exact, height: heightOf(n) };
+  return { err: +(e / k).toFixed(5), exact, height: heightOf(n), lift };
 }
 const kl = (p, q) => p.reduce((s, x, i) => s + (x > 1e-12 ? x * Math.log(x / Math.max(q[i] ?? 0, 1e-9)) : 0), 0);
 const shares = (S, w) => { const t = w.reduce((s, x) => s + x, 0) || 1; return S[0].map((_, ai) => +(S.reduce((s, row, h) => s + w[h] * row[ai], 0) / t).toFixed(4)); };
