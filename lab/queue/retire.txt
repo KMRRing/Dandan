@@ -113,3 +113,4 @@ hn-b0-easy  # 7 Dec 12:15Z: requeued as hn-b0-easy2 in shards under an hour (Fab
 ld-late-2v1-r3  # 7 Dec 17:00Z: retired, suspected of running machines out of memory (ops, LEDGER b882622cf); a shard grew past 1 GB locally
 ch-g27k  # 8 Dec 03:40Z: retired so g29b's gate isn't behind it; requeued as ch-g27k2 after the gate
 ch-g27l  # 8 Dec 05:40Z: retired so ld-read3 isn't behind it; requeued as ch-g27l2
+ld-read3  # 8 Dec 07:40Z: never claimed (tier order puts every ch- job first); requeued as a-ld-read3

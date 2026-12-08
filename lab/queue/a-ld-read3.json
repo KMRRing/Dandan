@@ -1,0 +1,8 @@
+{
+  "id": "a-ld-read3",
+  "script": "ld-read3.mjs",
+  "args": "{shard} {shards} {out} 20 20261469 a=2 b=1 vnet=lab/liars/nets/2v1-rebel1.json blueprint=lab/liars/nets/2v1-p11.json passes=100 mpasses=30 top=8 exact=50000 per=2",
+  "shards": 80,
+  "timeoutMin": 60,
+  "purpose": "Liar's Dice diagnosis read 3 (Fable 21:46Z, 03:52Z): rebel1-hybrid's height-2 decisions in self-play, 1,600 of them; at each, 2 of its cut queries labelled (exact under 50k nodes, else depth 4 with the net deeper) for the net's error there against the late held-out 0.0134, and its strategy against Modicum's on the same node and ranges (KL, action shares). ~4 s a decision here. ld-read3-sum.mjs reads it. Requeued 8 Dec 07:40Z as a-ld-read3: workers look at jobs by tier, the id's first part in name order, so ld-read3 sat behind every ch- shard (0 of 80 claimed in two hours); tier a goes first."
+}

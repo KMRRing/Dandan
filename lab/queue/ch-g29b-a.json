@@ -1,0 +1,8 @@
+{
+  "id": "ch-g29b-a",
+  "script": "ch-selfplay.mjs",
+  "args": "{shard} {shards} {out} 100 20261471 net=lab/chess/nets/g29b.json sims=1600 cap=300 keep=16 noise=0.4",
+  "shards": 200,
+  "timeoutMin": 100,
+  "purpose": "Chess self-play from g29b, the lab's best since its gate passed (ch-m33-gate: 0.543 ± 0.007 over 1,500 pairs vs g27, +30 Elo [20, 41]): 200 x 100 games (~58 min shards). Chess's quarter and the two-hour buffer."
+}

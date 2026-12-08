@@ -1,0 +1,8 @@
+{
+  "id": "ld-late-2v1-r7",
+  "script": "ld-late-labels.mjs",
+  "args": "{shard} {shards} {out} 2 1 blueprint=lab/liars/nets/2v1-p11.json rows=30 cap=50000 iters=200 seed=10",
+  "shards": 100,
+  "timeoutMin": 75,
+  "purpose": "Liar's Dice 2v1 exact late labels, 3,000 more, seed 10, 30 a shard (~55 min). Liar's Dice's quarter; labels serve rebel2 whichever way read 3 points (Fable 15:45Z)."
+}
