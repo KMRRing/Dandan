@@ -1,0 +1,8 @@
+{
+  "id": "ch-g27l",
+  "script": "ch-selfplay.mjs",
+  "args": "{shard} {shards} {out} 100 20261468 net=lab/chess/nets/g27.json sims=1600 cap=300 keep=16 noise=0.4",
+  "shards": 250,
+  "timeoutMin": 100,
+  "purpose": "Chess standing backfill, g27 self-play: 250 x 100 games (~35 min shards). Keeps the two-hour buffer while Liar's Dice read 3 builds and Mahjong and Hanse have no fleet work yet."
+}
