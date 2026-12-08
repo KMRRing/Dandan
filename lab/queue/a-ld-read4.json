@@ -1,0 +1,8 @@
+{
+  "id": "a-ld-read4",
+  "script": "ld-read4.mjs",
+  "args": "{shard} {shards} {out} 4 20261476 a=2 b=1 vnet=lab/liars/nets/2v1-rebel1.json blueprint=lab/liars/nets/2v1-p11.json passes=100 mpasses=30 top=8 exact=50000 per=2 budget=3000",
+  "shards": 50,
+  "timeoutMin": 75,
+  "purpose": "Liar's Dice read 4 (Fable 8 Dec 14:10Z): at height-2 decisions under the exact limit (a-ld-xiters' self-play), the exact best-response exploitability of (i) the hybrid's exact solve with the gadget at 200 and 800 iterations, (ii) the same without the gadget, (iii) Modicum (root-only: its subtree isn't exposed). ~11 min a 30k-node decision; 4 a shard, budget=3000 s stops early. ld-read4-sum.mjs reads it."
+}
