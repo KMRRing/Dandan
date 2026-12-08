@@ -115,3 +115,4 @@ ch-g27k  # 8 Dec 03:40Z: retired so g29b's gate isn't behind it; requeued as ch-
 ch-g27l  # 8 Dec 05:40Z: retired so ld-read3 isn't behind it; requeued as ch-g27l2
 ld-read3  # 8 Dec 07:40Z: never claimed (tier order puts every ch- job first); requeued as a-ld-read3
 ch-g27l2  # 8 Dec 09:50Z: g29b is the best net now, so g27's remaining self-play is retired; chess backfill continues from g29b (ch-g29b-a)
+ld-late-2v1-r10  # 8 Dec 16:20Z: 270-row shards would run ~110 min (30 rows measured ~12 min); requeued as r10b, 120 rows a shard
