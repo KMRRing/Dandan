@@ -1,0 +1,8 @@
+{
+  "id": "a-hn-lad-m11-rnd",
+  "script": "hn-rollout.mjs",
+  "args": "{shard} {shards} {out} 10 20261490 main=lab/hanse/nets/m11.json opp=random,random,random greedy=1 record=0",
+  "shards": 20,
+  "timeoutMin": 60,
+  "purpose": "Hanse ladder (Fable 8 Dec 20:05Z: Hard is the end gate; read each main on the same deals in three settings): m11 with three random-legal players, 200 greedy games, seats rotating; chance share 25%."
+}
