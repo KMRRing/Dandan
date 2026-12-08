@@ -1,0 +1,8 @@
+{
+  "id": "a-ld-h2-rows",
+  "script": "ld-read3.mjs",
+  "args": "{shard} {shards} {out} 100 20261492 height=0,2 per=8 rows=1 rowsout={out} nomodicum=1 label=net lnet=lab/liars/nets/2v1-rebel2a.json cutheight=2",
+  "shards": 60,
+  "timeoutMin": 75,
+  "purpose": "Liar's Dice rebel2 (Fable 8 Dec 22:06Z, option a): height-2 cut queries labelled by depth-2 solves whose height-3 cuts are exact (every node at height >= 3 is under the 50k limit), net A only where the labeller's own queries stay at height 2; exact rows where the subtree fits. ~45 min for 100 decisions, peak RSS 455 MB. Then retrain from net A on these plus all rows to date = rebel2."
+}

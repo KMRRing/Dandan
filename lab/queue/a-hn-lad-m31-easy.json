@@ -1,0 +1,8 @@
+{
+  "id": "a-hn-lad-m31-easy",
+  "script": "hn-rollout.mjs",
+  "args": "{shard} {shards} {out} 10 20261490 main=lab/hanse/nets/m31.json opp=bot:easy,bot:easy,bot:easy greedy=1 record=0",
+  "shards": 20,
+  "timeoutMin": 60,
+  "purpose": "Hanse ladder (Fable 20:05Z), same deals: m31 with three Easy bots."
+}
