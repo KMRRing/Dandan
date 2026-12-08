@@ -1,0 +1,8 @@
+{
+  "id": "a-hn-m0",
+  "script": "hn-rollout.mjs",
+  "args": "{shard} {shards} {out} 14 20261481 main=random opp=main,main,main",
+  "shards": 16,
+  "timeoutMin": 30,
+  "purpose": "Hanse PPO iteration 0 (Fable 7 Dec 13:40Z recipe; lab/hanse/hn-league.md): 224 self-play games of the uniform-random policy, every seat recorded (~400k rows), for hn-train.yml's first net m1 (a fresh net starts near-uniform, so PPO's ratios start near 1). No bot imitation: no human knowledge in the engine. Seconds a shard; tier a."
+}
