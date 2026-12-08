@@ -1,0 +1,8 @@
+{
+  "id": "ch-g27j",
+  "script": "ch-selfplay.mjs",
+  "args": "{shard} {shards} {out} 100 20261465 net=lab/chess/nets/g27.json sims=1600 cap=300 keep=16 noise=0.4",
+  "shards": 400,
+  "timeoutMin": 100,
+  "purpose": "Chess standing backfill, g27 self-play: 400 x 100 games (~35 min shards measured). Queued 03:25Z: every job had finished by the 03:20Z check, so the fleet was empty. Also next generation's data."
+}
