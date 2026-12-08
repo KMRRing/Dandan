@@ -10,7 +10,7 @@ for (const job of process.argv.slice(2)) {
   for (const n of (await store.list(`results/${job}/`)).filter(n => /part-\d+\.jsonl$/.test(n)))
     for (const l of ((await store.get(n)) || "").split("\n")) if (l.startsWith('{"t":"game"')) games.push(JSON.parse(l));
   if (!games.length) { console.log(`${job}: no games yet`); continue; }
-  const seats = games[0].who.length, mainSeat = g => g.who.findIndex(w => !w.startsWith("bot:"));  // a gate seats the main against bots only
+  const seats = games[0].who.length, mainSeat = g => g.who.findIndex(w => g.who.filter(x => x === w).length === 1);  // a gate seats one main against three copies of one opponent
   const wins = games.map(g => (g.winner === mainSeat(g) ? 1 : 0)), p = mean(wins), se = Math.sqrt(p * (1 - p) / games.length);
   const capped = games.filter(g => g.winner < 0).length;
   console.log(`${job}: ${games.length} games, main wins ${(100 * p).toFixed(1)}% ± ${(100 * se).toFixed(1)} (chance ${(100 / seats).toFixed(0)}%), capped ${capped}, mean ${mean(games.map(g => g.plies)).toFixed(0)} plies / ${mean(games.map(g => g.turns)).toFixed(0)} turns`);
