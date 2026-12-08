@@ -1,0 +1,8 @@
+{
+  "id": "ch-g29b-c",
+  "script": "ch-selfplay.mjs",
+  "args": "{shard} {shards} {out} 75 20261475 net=lab/chess/nets/g29b.json sims=1600 cap=300 keep=16 noise=0.4",
+  "shards": 300,
+  "timeoutMin": 90,
+  "purpose": "Chess self-play from g29b (gamma 1; the discount's gate didn't show fewer draws): 300 x 75 games (~53 min measured). The fleet ran down to 15% at 11:45Z; this refills it."
+}

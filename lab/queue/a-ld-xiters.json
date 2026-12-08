@@ -1,0 +1,8 @@
+{
+  "id": "a-ld-xiters",
+  "script": "ld-read3.mjs",
+  "args": "{shard} {shards} {out} 10 20261476 a=2 b=1 vnet=lab/liars/nets/2v1-rebel1.json blueprint=lab/liars/nets/2v1-p11.json passes=100 mpasses=30 top=8 exact=50000 per=2 exactonly=1 xiters=400,800",
+  "shards": 20,
+  "timeoutMin": 120,
+  "purpose": "Liar's Dice, the exact solve's own gap (Fable 8 Dec 10:14Z): rebel1-hybrid self-play, 200 height-2 decisions under the exact limit, each solved at 200, 400 and 800 iterations; KL to Modicum at each (ld-read3-sum reads it). If KL falls, the hybrid's exact part gets more iterations; if not, the gap is the gadget."
+}

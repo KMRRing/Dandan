@@ -15,6 +15,8 @@ for (const [name, f] of [["all cuts", () => true], ["labelled exactly", c => c.e
   if (e.length) console.log(`  ${name}: ${e.length}, net error ${mean(e).toFixed(4)} ± ${se(e).toFixed(4)} (${(mean(e) / 0.0134).toFixed(1)}x the late held-out)`);
 }
 for (const ex of [false, true]) { const k = rows.filter(r => r.exact === ex).map(r => r.kl); if (k.length) console.log(`  KL(hybrid ‖ Modicum), ${ex ? "under" : "over"} the exact limit: ${mean(k).toFixed(4)} ± ${se(k).toFixed(4)} over ${k.length} decisions`); }
+const xs = rows.filter(r => r.klx);
+if (xs.length) for (const it of Object.keys(xs[0].klx)) { const k = xs.map(r => r.klx[it]), d = xs.map(r => r.klx[it] - r.kl); console.log(`  under the limit at ${it} iterations: KL ${mean(k).toFixed(4)} ± ${se(k).toFixed(4)} over ${k.length} decisions (change from 200, paired: ${mean(d).toFixed(4)} ± ${se(d).toFixed(4)})`); }
 const kind = a => (a === "kai" ? "call (kai)" : a === "pi" ? "pi" : `raise to ${a[0]}`);
 const tot = {};
 for (const r of rows) r.acts.forEach((a, i) => { const t = (tot[kind(a)] ||= { h: 0, m: 0 }); t.h += r.hybrid[i] / rows.length; t.m += r.modicum[i] / rows.length; });
