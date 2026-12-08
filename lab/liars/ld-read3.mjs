@@ -9,13 +9,19 @@
 // One line a decision. usage: node lab/liars/ld-read3.mjs <shard> <shards> <out> <decisions> <seed> [a=2 b=1]
 //   [vnet=lab/liars/nets/2v1-rebel1.json] [blueprint=lab/liars/nets/2v1-p11.json] [passes=100] [mpasses=30] [top=8]
 //   [exact=50000] [per=2] [height=2] [xiters=<more exact-solve iteration counts, e.g. 400,800>] [exactonly=0]
+//   [rows=0] [rowsout=<out>.rows.jsonl] [nomodicum=0]
 // xiters (Fable 8 Dec 10:14Z, the exact solve's own gap, KL 0.093 under the limit): at decisions under the exact limit it
 // solves again at each count on the same ranges and records KL to Modicum for each (klx); exactonly=1 keeps only those
 // decisions, with no cut labels, for that check alone.
+// rows=1 (Fable 8 Dec, rebel2's labels): every cut whose subtree is under the exact limit is also written as a training row
+// in ld-late-labels.mjs's format, tagged with its own height, to rowsout (own file: ld-rebel-sampled's rowsIn reads every
+// .jsonl under a dir, and the decision lines aren't rows). height=2,3 samples decisions at several heights; per= is the cuts
+// kept a decision, so a larger per is more rows a solve. nomodicum=1 skips Modicum (its load and its re-solve, most of a
+// decision's time once the rows are the point): the decision lines then carry no kl or modicum shares.
 import fs from "node:fs";
 import { hands, lazyTree, solveSubgame } from "./ld-engine.mjs";
-import { mass, valueNet } from "./ld-value.mjs";
-import { frontierOf, floored } from "./ld-rebel.mjs";
+import { inputOf, mass, valueNet } from "./ld-value.mjs";
+import { frontierOf, floored, heightOf } from "./ld-rebel.mjs";
 import { makePlayer } from "./ld-round.mjs";
 import { seeded } from "../../seats.js";
 
@@ -24,13 +30,12 @@ const a = Number(opt("a", 2)), b = Number(opt("b", 1)), H = [hands(a), hands(b)]
 const j = JSON.parse(fs.readFileSync(opt("vnet", "lab/liars/nets/2v1-rebel1.json"), "utf8")), bids = j.bids;
 const front = frontierOf(j, H, bids), net = valueNet(j, H, bids);
 const xiters = opt("xiters", "").split(",").filter(Boolean).map(Number), exactOnly = opt("exactonly", "0") === "1";
-const passes = Number(opt("passes", 100)), cap = Number(opt("exact", 50000)), per = Number(opt("per", 2)), height = Number(opt("height", 2)), eps = 1e-3;
-const modicum = makePlayer({ a, b, blueprint: opt("blueprint", "lab/liars/nets/2v1-p11.json"), passes: Number(opt("mpasses", 30)), top: Number(opt("top", 8)) });
+const passes = Number(opt("passes", 100)), cap = Number(opt("exact", 50000)), per = Number(opt("per", 2)), heights = opt("height", "2").split(",").map(Number), eps = 1e-3;
+const writeRows = opt("rows", "0") === "1", rowsOut = opt("rowsout", `${out}.rows.jsonl`), noModicum = opt("nomodicum", "0") === "1";
+const modicum = noModicum ? null : makePlayer({ a, b, blueprint: opt("blueprint", "lab/liars/nets/2v1-p11.json"), passes: Number(opt("mpasses", 30)), top: Number(opt("top", 8)) });
 const rng = seeded(Number(seed) * 7919 + Number(shard));
 
 function small(n) { let left = cap; const walk = m => { if (--left <= 0) return; if (!m.leaf) for (const c of m.kids) { walk(c); if (left <= 0) return; } }; walk(n); return left > 0; }
-/** The standing bid's height (its number of dice), 0 at the opening. */
-const heightOf = n => { const bs = n.hist.trim().split(/\s+/).filter(t => /^\d/.test(t)); return bs.length ? Number(/^(\d+)/.exec(bs[bs.length - 1])[1]) : 0; };
 /** The hybrid's solve at n, the cut queries it made (reservoir of `per`) with it. */
 function hybrid(n, ranges) {
   if (small(n)) return { ...solveSubgame(n, H, ranges, { iters: 200 }), cuts: [], exact: true };
@@ -45,24 +50,29 @@ function label({ n, reach }) {
   const v = net(n, fl);
   let e = 0, k = 0;
   for (const s of [0, 1]) { const m = mass(H, 1 - s, fl[1 - s]) || 1; values[s].forEach((x, i) => { e += Math.abs(v[s][i] - x) / m; k++; }); }
+  if (writeRows && exact) {
+    const y = [0, 1].flatMap(s => { const m = mass(H, 1 - s, fl[1 - s]) || 1; return values[s].map(x => +(x / m).toFixed(5)); });
+    fs.appendFileSync(rowsOut, JSON.stringify({ x: inputOf(n, fl, H, bids).map(x => +x.toFixed(5)), y, hist: n.hist.trim(), height: heightOf(n) }) + "\n");
+  }
   return { err: +(e / k).toFixed(5), exact, height: heightOf(n) };
 }
 const kl = (p, q) => p.reduce((s, x, i) => s + (x > 1e-12 ? x * Math.log(x / Math.max(q[i] ?? 0, 1e-9)) : 0), 0);
 const shares = (S, w) => { const t = w.reduce((s, x) => s + x, 0) || 1; return S[0].map((_, ai) => +(S.reduce((s, row, h) => s + w[h] * row[ai], 0) / t).toFixed(4)); };
 
 fs.writeFileSync(out, "");
+if (writeRows) fs.writeFileSync(rowsOut, JSON.stringify({ bids, n0: H[0].length }) + "\n");
 const t0 = Date.now();
 let got = 0, rounds = 0;
 while (got < Number(want)) {
   let n = lazyTree(a, b, rounds++ % 2).root, ranges = [H[0].map(() => 1), H[1].map(() => 1)];
   while (!n.leaf && got < Number(want)) {
     const fl = ranges.map(r => floored(r, eps)), me = n.who, hy = hybrid(n, fl);
-    if (heightOf(n) === height && !n.afterPi && (hy.exact || !exactOnly)) {
-      const mo = modicum.resolveAt(n, fl, null), w = H[me].map((h, i) => h.p * ranges[me][i]);
-      const tw = w.reduce((s, x) => s + x, 0) || 1, klTo = S => S.reduce((s, row, h) => s + w[h] * kl(row, mo.strategy[h]), 0) / tw, k = klTo(hy.strategy);
-      const klx = hy.exact && xiters.length ? Object.fromEntries(xiters.map(it => [it, +klTo(solveSubgame(n, H, fl, { iters: it }).strategy).toFixed(5)])) : undefined;
-      fs.appendFileSync(out, JSON.stringify({ hist: n.hist.trim(), who: me, acts: n.acts, exact: hy.exact, calls: hy.calls ?? 0, kl: +k.toFixed(5), klx,
-        hybrid: shares(hy.strategy, w), modicum: shares(mo.strategy, w), cuts: exactOnly ? [] : hy.cuts.map(label) }) + "\n");
+    if (heights.includes(heightOf(n)) && !n.afterPi && (hy.exact || !exactOnly)) {
+      const mo = modicum?.resolveAt(n, fl, null), w = H[me].map((h, i) => h.p * ranges[me][i]);
+      const tw = w.reduce((s, x) => s + x, 0) || 1, klTo = S => S.reduce((s, row, h) => s + w[h] * kl(row, mo.strategy[h]), 0) / tw, k = mo && klTo(hy.strategy);
+      const klx = mo && hy.exact && xiters.length ? Object.fromEntries(xiters.map(it => [it, +klTo(solveSubgame(n, H, fl, { iters: it }).strategy).toFixed(5)])) : undefined;
+      fs.appendFileSync(out, JSON.stringify({ hist: n.hist.trim(), who: me, acts: n.acts, exact: hy.exact, calls: hy.calls ?? 0, kl: mo && +k.toFixed(5), klx,
+        hybrid: shares(hy.strategy, w), modicum: mo && shares(mo.strategy, w), cuts: exactOnly ? [] : hy.cuts.map(label) }) + "\n");
       got++;
     }
     const wm = H[me].map((h, i) => h.p * ranges[me][i]), t = wm.reduce((s, x) => s + x, 0);
@@ -74,4 +84,4 @@ while (got < Number(want)) {
     ranges = next; n = n.kids[ai];
   }
 }
-console.log(`ld-read3 shard ${shard}: ${got} height-${height} decisions from ${rounds} rounds in ${((Date.now() - t0) / 60000).toFixed(1)} min`);
+console.log(`ld-read3 shard ${shard}: ${got} height-${heights.join(",")} decisions from ${rounds} rounds in ${((Date.now() - t0) / 60000).toFixed(1)} min`);

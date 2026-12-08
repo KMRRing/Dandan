@@ -37,10 +37,14 @@ export function frontierOf(j, H, bids, eps = 1e-3) {
   });
 }
 
-/** Self-play over public belief states: `rounds` rounds from alternating starters; returns rows {x, y} for ld_value.py. */
-export function selfPlay(a, b, H, bids, frontier, { rounds = Infinity, states = Infinity, passes, depth, explore, rng, eps = 1e-3 }) {
+/** The standing bid's height (its number of dice) at a public node, 0 at the opening. */
+export const heightOf = n => { const bs = n.hist.trim().split(/\s+/).filter(t => /^\d/.test(t)); return bs.length ? Number(/^(\d+)/.exec(bs[bs.length - 1])[1]) : 0; };
+
+/** Self-play over public belief states: `rounds` rounds from alternating starters; returns rows {x, y} for ld_value.py.
+ *  `until(rows)` replaces the default stop (`states` rows) where the caller needs a quota the count alone doesn't give. */
+export function selfPlay(a, b, H, bids, frontier, { rounds = Infinity, states = Infinity, passes, depth, explore, rng, eps = 1e-3, until = rs => rs.length >= states }) {
   const rows = [];
-  for (let r = 0; r < rounds && rows.length < states; r++) {
+  for (let r = 0; r < rounds && !until(rows); r++) {
     let n = lazyTree(a, b, r % 2).root, ranges = [H[0].map(() => 1), H[1].map(() => 1)];
     while (!n.leaf) {
       // the solve and its targets at floored ranges, so every hand's value is defined; moves and beliefs follow the true ones

@@ -1,0 +1,8 @@
+{
+  "script": "ld-read3.mjs",
+  "timeoutMin": 90,
+  "id": "a-ld-early-rows",
+  "shards": 60,
+  "args": "{shard} {shards} {out} 120 20261478 a=2 b=1 vnet=lab/liars/nets/2v1-rebel1.json passes=100 exact=50000 per=20 height=2,3 rows=1 rowsout={out} nomodicum=1",
+  "purpose": "Liar's Dice rebel2 (Fable 8 Dec 10:14Z): exact labels at heights 2 and 3, training rows for rebel2's net A. rebel1-hybrid self-play; every cut query of a height-2/3 decision whose subtree is under 50k nodes is solved exactly and written as an ld-late-labels row tagged with its height (~14 rows/min/core measured; 120 decisions ≈ 45 min). Tier a: chess's backfill is over its quarter and would hold Liar's Dice back for hours."
+}
