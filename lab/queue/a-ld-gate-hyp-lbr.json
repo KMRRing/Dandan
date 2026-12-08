@@ -1,0 +1,8 @@
+{
+  "id": "a-ld-gate-hyp-lbr",
+  "script": "ld-match.mjs",
+  "args": "{shard} {shards} {out} 10 20261430 a=2 b=1 level=lbr blueprint=lab/liars/nets/2v1-p11.json vnet=lab/liars/nets/2v1-rebel1.json exact=50000 exactiters=200 plain=1 passes=100",
+  "shards": 64,
+  "timeoutMin": 120,
+  "purpose": "Liar's Dice: rebel1-hybrid-plain (the exact solve under 50k nodes without the gadget), the lbr gate on the same deals as ld-gate-hy-lbr (Fable 18:03Z, pre-authorised; 20:05Z: runs whatever the gadget check finds). Switch to plain only if LBR and xq improve beyond noise. Same shards and seed as the hybrid's, so the deals pair (ld-gate-pair.mjs); those ran over the hour, kept for pairing."
+}
