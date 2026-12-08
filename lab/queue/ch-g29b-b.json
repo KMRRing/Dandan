@@ -1,0 +1,8 @@
+{
+  "id": "ch-g29b-b",
+  "script": "ch-selfplay.mjs",
+  "args": "{shard} {shards} {out} 75 20261474 net=lab/chess/nets/g29b.json sims=1600 cap=300 keep=16 noise=0.4",
+  "shards": 70,
+  "timeoutMin": 90,
+  "purpose": "Chess self-play from g29b: 70 x 75 games. ch-g29b-a's 100-game shards measured 74 min, over the hour, so 75 games (~55 min). Keeps the two-hour buffer; it runs before Liar's Dice's r7 only by the tier order (ch < ld), so it's kept small."
+}
