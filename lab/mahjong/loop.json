@@ -1,0 +1,21 @@
+{
+  "on": true,
+  "note": "Mahjong's fleet loop (lab/mahjong/mj-loop.mjs, .github/workflows/mj-loop.yml; 9 Dec 2026). Set on to true to start it: with phase play the first step queues the rollouts for next from main. 20,000 hands at ~106 rows, keep 0.25: ~517k rows an iteration, ~1.5 GB of runner RAM.",
+  "main": "j40",
+  "next": "j41",
+  "phase": "play",
+  "done": 0,
+  "hands": 20000,
+  "shardHands": 1000,
+  "shardMin": 15,
+  "secPerHand": 0.25,
+  "keep": 0.25,
+  "opp": "main,main,main",
+  "seedBase": 20263000,
+  "partialShare": 0.95,
+  "partialAfterH": 2,
+  "trainRetryMin": 120,
+  "gateEvery": 5,
+  "gateSeed": 20261493,
+  "log": []
+}

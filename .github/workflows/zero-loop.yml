@@ -46,6 +46,6 @@ jobs:
         env:
           GH_TOKEN: "${{ github.token }}"
         run: |
-          for wf in hn-loop.yml; do
+          for wf in hn-loop.yml mj-loop.yml; do
             if [ -z "$(gh run list -w "$wf" -L 5 --json status -q '.[] | select(.status != "completed") | .status')" ]; then gh workflow run "$wf" --ref main; fi
           done

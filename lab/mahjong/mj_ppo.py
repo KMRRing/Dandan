@@ -1,5 +1,6 @@
 """Mahjong PPO, one iteration (planner Fable's recipe, as Hanse's hn_ppo.py). Reads rollout lines (lab/mahjong/mj-rollout.mjs, {t:"traj"}),
-turns each learner seat's game into advantages, and trains the policy/value net on them with the clipped PPO objective.
+turns each learner seat's game into advantages (or takes the ADV/RET columns a `keep=` rollout already computed on the whole
+hand before thinning its rows), and trains the policy/value net on them with the clipped PPO objective.
 Warm-starts from --init (the net that played the rollouts, so the ratios start at 1), or a fresh net when none is given
 (then the rollouts should come from `main=random`, whose recorded log-probs are uniform). Writes the net in the layout
 lab/mahjong/mj-pnet.mjs loadNet reads.
@@ -55,6 +56,8 @@ def read(folder):
                 legal.append(l[lo[r]:lo[r+1]])
             act.append(col(j["A"], "<u2")); lp.append(col(j["LP"], "<f4"))
             v = col(j["V"], "<f4").astype(np.float64); val.append(v)
+            if "ADV" in j:   # mj-rollout.mjs keep=: GAE already done on the unthinned hand, which is the only place it is valid
+                adv.append(col(j["ADV"], "<f4").astype(np.float64)); ret.append(col(j["RET"], "<f4").astype(np.float64)); continue
             # GAE: the return arrives after the last decision (V of the terminal state is 0)
             d = np.zeros(n); d[:-1] = a.gamma * v[1:] - v[:-1]; d[-1] = j["r"] - v[-1]
             g = np.zeros(n); run = 0.0
@@ -108,7 +111,7 @@ else: net, prev = Net([int(x) for x in a.h.split(",")]), {}
 adv_n = (adv - adv.mean()) / (adv.std() + 1e-8)
 opt = torch.optim.Adam(net.parameters(), lr=a.lr, eps=1e-5)
 A, LP0, RET = torch.from_numpy(act), torch.from_numpy(lp_old), torch.from_numpy(ret); ADV = torch.from_numpy(adv_n.astype(np.float32))
-t1 = time.time(); stop = False; passes = 0
+t1 = time.time(); stop = False; passes = 0; total = {"v": 0.0, "ent": 0.0, "kl": 0.0, "clipfrac": 0.0, "k": 0}
 for ep in range(a.epochs):
     order = np.random.permutation(n); st = {"pi": 0, "v": 0, "ent": 0, "kl": 0, "clipfrac": 0, "k": 0}
     for b in range(0, n, a.batch):
@@ -129,11 +132,16 @@ for ep in range(a.epochs):
             st["kl"] += kl; st["clipfrac"] += ((ratio - 1).abs() > a.clip).float().mean().item(); st["k"] += 1
         if kl > a.kl: stop = True; break
     passes += 1
+    for q in total: total[q] += st[q]
     k = st.pop("k"); print(f"epoch {ep}: " + " ".join(f"{q} {x_/k:.4f}" for q, x_ in st.items()) + f" ({k} minibatches{', stopped on KL' if stop else ''})", flush=True)
     if stop: break
 secs = time.time() - t1
 print(f"mj_ppo: {secs:.1f}s of training on {n} decisions ({secs/n/passes*1e5:.1f} s per 100k decisions per epoch)", flush=True)
 name = a.name or os.path.splitext(os.path.basename(a.out))[0]
+# One table row an iteration (mj-ppo.yml appends it to lab/mahjong/loop-log.md), the columns of hn_ppo.py's: means over every
+# minibatch of every epoch run. Entropy falling fast or clip fraction past ~0.2 says the step was too big; KL is the drift from the rollout net.
+k = total["k"]
+print(f"| {name} | {time.strftime('%Y-%m-%d %H:%MZ', time.gmtime())} | {n} | {games} | {total['ent']/k:.3f} | {total['clipfrac']/k:.3f} | {total['kl']/k:.4f} | {total['v']/k:.4f} | {passes}{' (KL stop)' if stop else ''} |")
 h = [l.out_features for l in net.trunk]
 json.dump({"name": name, "kind": "mj-mlp", "in": N_IN, "out": N_OUT, "h": h, "parent": prev.get("name"), "iter": prev.get("iter", 0) + 1,
            "decisions": prev.get("decisions", 0) + n, "trunk": [dump(l) for l in net.trunk], "policy": dump(net.policy), "value": dump(net.value)},
