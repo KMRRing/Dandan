@@ -1,0 +1,8 @@
+{
+  "id": "a-hn-lad-m41-rnd",
+  "script": "hn-rollout.mjs",
+  "args": "{shard} {shards} {out} 10 20261490 main=lab/hanse/nets/m41.json opp=random,random,random greedy=1 record=0",
+  "shards": 20,
+  "timeoutMin": 60,
+  "purpose": "Hanse ladder (Fable 20:05Z), same deals: m41 with three random-legal players."
+}

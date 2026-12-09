@@ -1,0 +1,8 @@
+{
+  "id": "a-hn-lad-x1-vs-m31",
+  "script": "hn-rollout.mjs",
+  "args": "{shard} {shards} {out} 10 20261490 main=lab/hanse/nets/x1.json opp=lab/hanse/nets/m31.json,lab/hanse/nets/m31.json,lab/hanse/nets/m31.json greedy=1 record=0",
+  "shards": 20,
+  "timeoutMin": 60,
+  "purpose": "Hanse exploiter x1 (m31 + 10 iterations against three frozen m31s) against three m31s: how far it found holes; 25% is even."
+}
