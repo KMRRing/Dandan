@@ -1,14 +1,20 @@
 // A Hanse gate's summary (lab/hanse/hn-rollout.mjs game lines): the main's win share against the 1/seats chance share,
 // with its SE, by seat, plus capped games, mean plies and turns. Read-only.
 // usage: node lab/hn-gate-sum.mjs <job> [<job> ...]
+import fs from "node:fs";
 import { labStore } from "./lib.mjs";
 
-const store = await labStore();
+// a job given as dir:<path> is read from that folder's part files (lab-shards.yml leaves runner jobs as artifacts, 9 Dec)
+const args = process.argv.slice(2), store = args.every(j => j.startsWith("dir:")) ? null : await labStore();
+async function parts(job) {
+  if (job.startsWith("dir:")) { const d = job.slice(4); return fs.readdirSync(d).filter(n => /^part-\d+\.jsonl$/.test(n)).map(n => fs.readFileSync(`${d}/${n}`, "utf8")); }
+  return Promise.all((await store.list(`results/${job}/`)).filter(n => /part-\d+\.jsonl$/.test(n)).map(n => store.get(n)));
+}
 const mean = xs => xs.reduce((s, x) => s + x, 0) / (xs.length || 1);
-for (const job of process.argv.slice(2)) {
+for (const job of args) {
   const games = [];
-  for (const n of (await store.list(`results/${job}/`)).filter(n => /part-\d+\.jsonl$/.test(n)))
-    for (const l of ((await store.get(n)) || "").split("\n")) if (l.startsWith('{"t":"game"')) games.push(JSON.parse(l));
+  for (const t of await parts(job))
+    for (const l of (t || "").split("\n")) if (l.startsWith('{"t":"game"')) games.push(JSON.parse(l));
   if (!games.length) { console.log(`${job}: no games yet`); continue; }
   const seats = games[0].who.length, mainSeat = g => g.who.findIndex(w => g.who.filter(x => x === w).length === 1);  // a gate seats one main against three copies of one opponent
   const wins = games.map(g => (g.winner === mainSeat(g) ? 1 : 0)), p = mean(wins), se = Math.sqrt(p * (1 - p) / games.length);

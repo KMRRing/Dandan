@@ -1,15 +1,21 @@
 // A Mahjong gate's summary (lab/mahjong/mj-rollout.mjs game lines): the main's mean pay a hand, in units of the smallest
 // legal win (32), with its SE, by seat, and the win and draw shares. Zero-sum, so an even main is 0. Read-only.
 // usage: node lab/mj-gate-sum.mjs <job> [<job> ...]
+import fs from "node:fs";
 import { labStore } from "./lib.mjs";
 
-const store = await labStore();
+// a job given as dir:<path> is read from that folder's part files (lab-shards.yml leaves runner jobs as artifacts, 9 Dec)
+const args = process.argv.slice(2), store = args.every(j => j.startsWith("dir:")) ? null : await labStore();
+async function parts(job) {
+  if (job.startsWith("dir:")) { const d = job.slice(4); return fs.readdirSync(d).filter(n => /^part-\d+\.jsonl$/.test(n)).map(n => fs.readFileSync(`${d}/${n}`, "utf8")); }
+  return Promise.all((await store.list(`results/${job}/`)).filter(n => /part-\d+\.jsonl$/.test(n)).map(n => store.get(n)));
+}
 const mean = xs => xs.reduce((s, x) => s + x, 0) / (xs.length || 1);
 const se = xs => { const m = mean(xs); return Math.sqrt(xs.reduce((s, x) => s + (x - m) ** 2, 0) / Math.max(1, xs.length - 1) / (xs.length || 1)); };
-for (const job of process.argv.slice(2)) {
+for (const job of args) {
   const hands = [];
-  for (const n of (await store.list(`results/${job}/`)).filter(n => /part-\d+\.jsonl$/.test(n)))
-    for (const l of ((await store.get(n)) || "").split("\n")) if (l.startsWith('{"t":"game"')) hands.push(JSON.parse(l));
+  for (const t of await parts(job))
+    for (const l of (t || "").split("\n")) if (l.startsWith('{"t":"game"')) hands.push(JSON.parse(l));
   if (!hands.length) { console.log(`${job}: no hands yet`); continue; }
   // a gate seats one main against three copies of one opponent: the main is the entry that appears once
   const mainSeat = h => h.who.findIndex(w => h.who.filter(x => x === w).length === 1);

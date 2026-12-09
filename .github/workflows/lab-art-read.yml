@@ -1,0 +1,40 @@
+# Reads runner jobs' results (lab-shards.yml artifacts, named for the job) with a lab reader, since this session can't
+# download artifacts itself. Each artifact lands in /tmp/results/<job>; pass it to the reader as dir:/tmp/results/<job>.
+name: Read runner results
+on:
+  workflow_dispatch:
+    inputs:
+      runs: { description: "lab-shards run ids, comma-separated", required: true }
+      script: { description: "Reader in lab/ (ld-gate-pair.mjs, hn-gate-sum.mjs, mj-gate-sum.mjs)", required: true }
+      args: { description: "Its arguments; dir:/tmp/results/<job> for a runner job, a plain id for a stored one", required: true }
+permissions:
+  contents: read
+  actions: read
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Fetch the artifacts
+        env: { GH_TOKEN: "${{ github.token }}", RUNS: "${{ inputs.runs }}" }
+        run: |
+          case "$RUNS" in *[!0-9,]*) echo "bad runs"; exit 1;; esac
+          for r in ${RUNS//,/ }; do
+            for n in $(gh api "repos/${{ github.repository }}/actions/runs/$r/artifacts" -q '.artifacts[] | select(.name | startswith("part-") | not) | .name'); do
+              gh run download "$r" -R "${{ github.repository }}" -n "$n" -D "/tmp/results/$n"; echo "$n: $(ls /tmp/results/$n | wc -l) parts"
+            done
+          done
+      - name: Read
+        env:
+          LAB_READ_KEY: "${{ secrets.LAB_READ_KEY }}"
+          LAB_BUCKET: dandan-lab-807207481983
+          SCRIPT: "${{ inputs.script }}"
+          ARGS: "${{ inputs.args }}"
+        run: |
+          case "$SCRIPT" in ld-gate-pair.mjs|hn-gate-sum.mjs|mj-gate-sum.mjs) ;; *) echo "reader not allowed"; exit 1;; esac
+          case "$ARGS" in *[!A-Za-z0-9._/:\ -]*) echo "bad args"; exit 1;; esac
+          printf '%s' "$LAB_READ_KEY" > "$RUNNER_TEMP/key.json"
+          LAB_KEY="$RUNNER_TEMP/key.json" node "lab/$SCRIPT" $ARGS | tee -a "$GITHUB_STEP_SUMMARY"
+          rm -f "$RUNNER_TEMP/key.json"
