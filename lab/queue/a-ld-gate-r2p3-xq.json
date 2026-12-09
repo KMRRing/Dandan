@@ -1,0 +1,8 @@
+{
+  "id": "a-ld-gate-r2p3-xq",
+  "script": "ld-match.mjs",
+  "args": "{shard} {shards} {out} 10 20261432 a=2 b=1 level=xq net=lab/liars/nets/2v1-xq-p11.json blueprint=lab/liars/nets/2v1-p11.json vnet=lab/liars/nets/2v1-rebel2.json exact=50000 exactiters=200 passes=100 plain=1 depth=3",
+  "shards": 64,
+  "timeoutMin": 120,
+  "purpose": "Liar's Dice d3 vs d2 (Fable 9 Dec 02:10Z/16:22Z): rebel2-hybrid-plain with depth-3 re-solves on the xq gate, same seeds and shards as a-ld-gate-r2p-xq (depth 2) so deals pair; d3 only on a >= 2 SE LBR/xq gain."
+}

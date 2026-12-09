@@ -9,6 +9,7 @@ on:
       name: { description: "Commit the net as lab/mahjong/nets/<name>.json; empty commits nothing", required: false, default: "" }
       jobs: { description: "Rollout jobs (mj-rollout.mjs), comma-separated; empty: start from init with the runner's own rollouts", required: false, default: "" }
       iters: { description: "Further self-play iterations on the runner (rollouts, then PPO), each warm from the last", required: false, default: "0" }
+      keep: { description: "Share of recorded rows kept (GAE is computed in the rollout first, so a sample is unbiased); 1 keeps all", required: false, default: "1" }
       games: { description: "Self-play games an iteration on the runner (hands; 4 seats, every seat recorded, ~106 rows a hand)", required: false, default: "3000" }
       init: { description: "The net that played the rollouts (a path in the repo), empty for a fresh one", required: false, default: "" }
       args: { description: "More mj_ppo.py arguments", required: false, default: "--epochs 3" }
@@ -40,6 +41,7 @@ jobs:
           init=""; if [ -n "${{ inputs.init }}" ]; then init="--init ${{ inputs.init }}"; fi
           name="${{ inputs.name || 'trial' }}"; case "$name" in *[!A-Za-z0-9._-]*) echo "bad name"; exit 1;; esac
           case "${{ inputs.iters }}${{ inputs.games }}" in *[!0-9]*) echo "bad iters/games"; exit 1;; esac
+          case "${{ inputs.keep }}" in ""|*[!0-9.]*) echo "bad keep"; exit 1;; esac
           mkdir -p lab/mahjong/nets
           if [ -n "${{ inputs.jobs }}" ]; then
             python3 lab/mahjong/mj_ppo.py "$RUNNER_TEMP/games" ${{ inputs.args }} $init --name "$name" --out "$RUNNER_TEMP/net.json" | tee "$RUNNER_TEMP/log.txt"
@@ -50,7 +52,7 @@ jobs:
             if [ -f "$RUNNER_TEMP/net.json" ]; then cp "$RUNNER_TEMP/net.json" lab/mahjong/nets/_cur.json; main=lab/mahjong/nets/_cur.json; initarg="--init lab/mahjong/nets/_cur.json"; else main=random; initarg=""; fi
             rm -rf "$RUNNER_TEMP/it"; mkdir -p "$RUNNER_TEMP/it"
             per=$(( (${{ inputs.games }} + cores - 1) / cores ))
-            for k in $(seq 0 $((cores - 1))); do node lab/mj-rollout.mjs $k $cores "$RUNNER_TEMP/it/part-$k.jsonl" $per $((20261500 + 100 * i + k)) main=$main opp=main,main,main & done; wait
+            for k in $(seq 0 $((cores - 1))); do node lab/mj-rollout.mjs $k $cores "$RUNNER_TEMP/it/part-$k.jsonl" $per $((20261500 + 100 * i + k)) main=$main opp=main,main,main keep=${{ inputs.keep }} & done; wait
             echo "iteration $i:" | tee -a "$RUNNER_TEMP/log.txt"
             python3 lab/mahjong/mj_ppo.py "$RUNNER_TEMP/it" ${{ inputs.args }} $initarg --name "$name-i$i" --out "$RUNNER_TEMP/net.json" | tail -3 | tee -a "$RUNNER_TEMP/log.txt"
             # every fifth iteration is kept as a past main for the league's opponents (hn-league.md)

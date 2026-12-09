@@ -1,0 +1,8 @@
+{
+  "id": "a-hn-lad-m72-vs-m52",
+  "script": "hn-rollout.mjs",
+  "args": "{shard} {shards} {out} 10 20261490 main=lab/hanse/nets/m72.json opp=lab/hanse/nets/m52.json,lab/hanse/nets/m52.json,lab/hanse/nets/m52.json greedy=1 record=0",
+  "shards": 20,
+  "timeoutMin": 60,
+  "purpose": "Hanse ladder on runners, m72 (m52 + 10 iterations of 2,000 games), same deals as m52's and m62's: three m52s; the main if >= 2 SE over 25% and Easy holds (Fable 14:20Z)."
+}
