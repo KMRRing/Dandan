@@ -1,0 +1,22 @@
+{
+  "on": true,
+  "note": "Hanse's fleet loop (lab/hanse/hn-loop.mjs, .github/workflows/hn-loop.yml; Fable 9 Dec 2026 02:10Z). Set on to true to start it: the first step queues the rollouts for next from main.",
+  "main": "m51",
+  "next": "m52",
+  "phase": "play",
+  "done": 0,
+  "games": 2000,
+  "shardGames": 50,
+  "shardMin": 15,
+  "secPerGame": 3,
+  "keep": 0.3,
+  "opp": "main,main,lab/hanse/nets/x1.json",
+  "seedBase": 20262000,
+  "partialShare": 0.95,
+  "partialAfterH": 2,
+  "trainRetryMin": 120,
+  "ladderEvery": 5,
+  "ladderSeed": 20261490,
+  "ladderPrev": "m51",
+  "log": []
+}
