@@ -1,0 +1,8 @@
+{
+  "id": "a-ld-late-3v3",
+  "script": "ld-late-labels.mjs",
+  "args": "{shard} {shards} {out} 3 3 blueprint=lab/liars/nets/3v3-p3.json rows=2000 cap=5000 iters=200 seed=21",
+  "shards": 64,
+  "timeoutMin": 90,
+  "purpose": "Liar's Dice 3v3 recipe v1, step 1 (Fable 9 Dec 08:15Z: labels built backwards by height, h6 first): exact labels where the rest of the round is under 5k nodes (h6 and small h5 at 3v3, per ld-cost), from p3-blueprint rounds, 2,000 a shard (~25 min; 30 took 25 s locally); training rows. Runner job (lab-shards.yml)."
+}
