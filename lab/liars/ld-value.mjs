@@ -13,6 +13,8 @@ import fs from "node:fs";
 import { pathToFileURL } from "node:url";
 import { hands, tree, solveSubgame, continualStrategy, modicum, exactContinuations, BIASES } from "./ld-engine.mjs";
 import { policyNet } from "./ld-policy.mjs";
+import { bidsAfter } from "./codex/boast-rules.js";
+import { OPTS } from "./ld-small.mjs";
 import { seeded } from "../../seats.js";
 
 /** The bids a round of these cups can see, in a fixed order: the net's one-hot of the last bid. */
@@ -21,6 +23,14 @@ export function bidIndex(trees) {
   const walk = n => { if (n.leaf) return; for (const a of n.acts) if (/^\d+[zw]\d$/.test(a)) keys.add(a); n.kids.forEach(walk); };
   trees.forEach(T => walk(T.root));
   return [...keys].sort();
+}
+/** bidIndex without a tree, for sizes whose tree can't be built (3v3 has 8e11 nodes): the same bids, found by walking the
+ *  standing bids (a bid's successors depend on nothing else) with ld-cost.mjs's enumeration. */
+export function bidIndexOf(a, b) {
+  const seen = new Set(), key = x => `${x.n}${x.z ? "z" : "w"}${x.f}`, cap = a + b;
+  const walk = prev => { for (const x of bidsAfter(prev, 2, OPTS, cap)) if (!seen.has(key(x))) { seen.add(key(x)); walk(x); } };
+  walk(null);
+  return [...seen].sort();
 }
 const lastBid = n => n.hist.trim().split(" ").filter(x => /^\d+[zw]\d$/.test(x)).pop() || "";
 

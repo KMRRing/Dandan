@@ -2,15 +2,15 @@
 // Fable 4 Dec 04:50Z: test (1) again with cut values defined for every hand. (b) each seat's best-response counterfactual
 // values below the cut against the other seat's strategy from a subgame solve at the pass's ranges (CFR-D). (b2) the
 // subgame solved at ranges with a floor (ε of uniform mixed in), its per-hand values rescaled to the true opponent mass.
-import { hands, tree, solveSubgame, leafU } from "./ld-engine.mjs";
+import { hands, tree, solveSubgame, leafMatrix } from "./ld-engine.mjs";
 import { bestResponse, solver } from "./ld-small.mjs";
 const H = [hands(1), hands(1)], inner = Number(process.argv[3] || 100), modes = process.argv[4].split(",");
 const mass = (s, r) => r.reduce((t, x, h) => t + x * H[s][h].p, 0);
 // seat i's best-response counterfactual values per hand at n, the other seat playing sig, reaches r
 function brCfv(n, r, sig, i) {
   if (n.leaf) {
-    const U = leafU(n, H), v = H[i].map(() => 0);
-    H[0].forEach((_, a) => H[1].forEach((_, b) => { const u = U[a][b]; if (i === 0) v[a] += H[1][b].p * r[1][b] * u; else v[b] -= H[0][a].p * r[0][a] * u; }));
+    const U = leafMatrix(n, H), n1 = H[1].length, v = H[i].map(() => 0);
+    H[0].forEach((_, a) => H[1].forEach((_, b) => { const u = U[a * n1 + b]; if (i === 0) v[a] += H[1][b].p * r[1][b] * u; else v[b] -= H[0][a].p * r[0][a] * u; }));
     return v;
   }
   if (n.who === i) {

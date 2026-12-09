@@ -15,10 +15,10 @@ export const count = (cups, bid) => tableCount(cups, bid, OPTS);
 
 const uniform = n => n.acts.map(() => 1 / n.acts.length);
 
-/** Seat 0's payoff at a true leaf for each pair of hands (cached on the leaf). */
-/** The same, flat float32 (hand of seat 0 × hands of seat 1 + hand of seat 1), shared by every leaf with the same bid,
- *  caller and stake: at 5×5 a leaf's table is 252×252, and a round expands about a thousand leaves over some 400 distinct
- *  ones (30 Nov: per-leaf nested arrays took a shard to 2.7 GB, over the fleet's 1.8–2 GB a slot). */
+/** Seat 0's payoff at a true leaf for each pair of hands, flat float32
+ *  (hand of seat 0 × hands of seat 1 + hand of seat 1), shared by every leaf with the same bid, caller and stake: at 5×5 a leaf's table is 252×252, and a round expands about a thousand leaves over some 400 distinct
+ *  ones (30 Nov: per-leaf nested arrays took a shard to 2.7 GB, over the fleet's 1.8–2 GB a slot; 9 Dec: leafCfv's own
+ *  per-leaf cache did the same at 3v3, 0.9 GB for a 30k-node exact solve). Payoffs are ±1, 2, 4: exact in float32. */
 const leafTables = new WeakMap();
 export function leafMatrix(leaf, H) {
   let byH = leafTables.get(H);
@@ -37,24 +37,17 @@ export function leafMatrix(leaf, H) {
   return M;
 }
 
-export function leafU(leaf, H) {
-  if (!leaf.U) leaf.U = H[0].map(h0 => H[1].map(h1 => {
-    const held = count([h0.dice, h1.dice], leaf.bid) >= leaf.bid.n, loser = held ? leaf.challenger : leaf.bid.s;
-    return loser === 0 ? -leaf.stake : leaf.stake;
-  }));
-  return leaf.U;
-}
-
 /** Counterfactual values at a true leaf: each seat's per hand, weighted by the chance and reach of the other's hands. Plain
  *  loops: this is the walk's hot path. */
 function leafCfv(leaf, H, reach) {
-  const U = leafU(leaf, H), n0 = H[0].length, n1 = H[1].length, v0 = new Array(n0).fill(0), v1 = new Array(n1).fill(0);
+  // a pointer to the shared table, not a table: the key string costs more than the walk's multiply-adds at 2v1's sizes
+  const M = (leaf.M ??= leafMatrix(leaf, H)), n0 = H[0].length, n1 = H[1].length, v0 = new Array(n0).fill(0), v1 = new Array(n1).fill(0);
   const w0 = new Float64Array(n0), w1 = new Float64Array(n1);
   for (let i = 0; i < n0; i++) w0[i] = H[0][i].p * reach[0][i];
   for (let j = 0; j < n1; j++) w1[j] = H[1][j].p * reach[1][j];
   for (let i = 0; i < n0; i++) {
-    const row = U[i];
-    for (let j = 0; j < n1; j++) { v0[i] += w1[j] * row[j]; v1[j] -= w0[i] * row[j]; }
+    const at = i * n1;
+    for (let j = 0; j < n1; j++) { const u = M[at + j]; v0[i] += w1[j] * u; v1[j] -= w0[i] * u; }
   }
   return [v0, v1];
 }

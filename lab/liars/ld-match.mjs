@@ -10,7 +10,7 @@
 // level=lbr2 (Fable 2 Dec 14:05Z, if lbr can't beat Hard): the same full-width p4 look-ahead, then its best `rerank` moves
 // (8) re-valued with the engine's real re-solve of its next move (at `lpasses`, 10) and p4 after that.
 // usage: node lab/liars/ld-match.mjs <shard> <shards> <out> <pairs> <first seed> [a=5] [b=5] [level=hard|self|lbr|lbr2|xq net=<exploiter>] [blueprint=uniform] [passes=30] [top=0] [bare=1: the blueprint alone, no re-solve]
-//        [vnet=<value net> depth=2: the engine re-solves with that net at its cuts] [exact=50000 exactiters=200: and solves to the end once the subtree is under that many nodes] [plain=1: that exact solve without the gadget (Fable 8 Dec 18:03Z)] [level=engine r…: against a second engine]
+//        [vnet=<value net> depth=2: the engine re-solves with that net at its cuts] [exact=50000 exactiters=200: and solves to the end once the subtree is under that many nodes; absent: 0, but 3v3's 5000, its cost's limit (Fable 9 Dec, ld-cost.mjs)] [plain=1: that exact solve without the gadget (Fable 8 Dec 18:03Z)] [level=engine r…: against a second engine; with rblueprint=<policy net> and no rvnet that is Modicum, e.g. 3v3's pass-bar opponent rblueprint=lab/liars/nets/3v3-p3.json rtop=8]
 import fs from "node:fs";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -28,8 +28,11 @@ const [shard, , out, pairs, seed0] = process.argv.slice(2), opt = (k, d) => { co
 const a = Number(opt("a", 5)), b = Number(opt("b", 5)), level = opt("level", "hard");
 // Codex's own bot plays 5×5 only (it rolls five dice a cup and bids up to 10); smaller games take the lab's sized copy, the
 // one ld-small.mjs's exact reads use (3 Dec: below 5×5 the five-dice bot bid past the table's dice and the rounds threw)
+// 3v3's exact solves stop at 5k nodes (Fable 9 Dec, ld-cost.mjs: the subtrees past that are most of the tree). Elsewhere none unless
+// asked, as before: the early queue's vnet-only runs must stay what they were.
+const EXACT_DEFAULT = { "3v3": 5000 };
 const { botMove } = await import(a === 5 && b === 5 ? "./codex/boast-bot.js" : "./ld-bot.js");
-const player = makePlayer({ a, b, blueprint: opt("blueprint", "uniform"), passes: Number(opt("passes", 30)), top: Number(opt("top", 0)), bare: opt("bare", "") === "1", net: opt("vnet", ""), depth: Number(opt("depth", 2)), exact: Number(opt("exact", 0)), exactIters: Number(opt("exactiters", 200)), exactPlain: opt("plain", "") === "1" });
+const player = makePlayer({ a, b, blueprint: opt("blueprint", "uniform"), passes: Number(opt("passes", 30)), top: Number(opt("top", 0)), bare: opt("bare", "") === "1", net: opt("vnet", ""), depth: Number(opt("depth", 2)), exact: Number(opt("exact", EXACT_DEFAULT[`${a}v${b}`] ?? 0)), exactIters: Number(opt("exactiters", 200)), exactPlain: opt("plain", "") === "1" });
 // level=engine (Fable 7 Dec 01:28Z): head-to-head against a second engine (r-prefixed options: rblueprint, rpasses, rtop,
 // rvnet, rdepth), stepped in lockstep: it re-solves every decision with its own ranges and protected values, as it would at
 // the table, and plays its own seat's moves from its own strategy

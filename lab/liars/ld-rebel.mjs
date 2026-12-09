@@ -11,9 +11,9 @@
 //        [explore=0.25] [h=128,128] [epochs=1500] [decay=0.5 (0: latest iteration only)] [audit=0] [exact=1] [seed=1]
 import fs from "node:fs";
 import { execFileSync } from "node:child_process";
-import { hands, tree, lazyTree, solveSubgame, continualStrategy } from "./ld-engine.mjs";
+import { hands, lazyTree, solveSubgame, continualStrategy } from "./ld-engine.mjs";
 import { bestResponse } from "./ld-small.mjs";
-import { bidIndex, inputOf, mass, valueNet } from "./ld-value.mjs";
+import { bidIndexOf, inputOf, mass, valueNet } from "./ld-value.mjs";
 import { seeded } from "../../seats.js";
 
 // Ranges floored with ε of uniform before the net sees them or a solve makes its targets (Fable 4 Dec 04:50Z, b2): a hand off
@@ -66,11 +66,12 @@ export function selfPlay(a, b, H, bids, frontier, { rounds = Infinity, states = 
   return rows;
 }
 
-/** The engine over this frontier, exactly: mean exploitability over both starters (best response averaged over seats). */
+/** The engine over this frontier, exactly: mean exploitability over both starters (best response averaged over seats). Walks
+ *  the whole round, so 2v2 at most: 3v3's has 8e11 nodes, and a read there is of a subtree (ld-read4.mjs). */
 export function exploitability(a, b, H, frontier, { passes, depth }) {
   let e = 0;
   for (const s of [0, 1]) {
-    const T = tree(a, b, s), sig = continualStrategy(T, H, passes, { depth, frontier }), f = (n, h) => sig(n, h);
+    const T = lazyTree(a, b, s), sig = continualStrategy(T, H, passes, { depth, frontier }), f = (n, h) => sig(n, h);
     e += (bestResponse(T, H, 0, f) + bestResponse(T, H, 1, f)) / 2;
   }
   return e / 2;
@@ -85,7 +86,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const iterations = Number(opt("iterations", 5)), states = Number(opt("states", 4000)), passes = Number(opt("passes", 100)), depth = Number(opt("depth", 2));
   const targetPasses = Number(opt("targets", 200)), decay = Number(opt("decay", 0.5));
   const explore = Number(opt("explore", 0.25)), exact = opt("exact", "1") === "1", rng = seeded(Number(opt("seed", 1))), t0 = Date.now();
-  const min = () => ((Date.now() - t0) / 60000).toFixed(1), H = [hands(a), hands(b)], bids = bidIndex([tree(a, b, 0), tree(a, b, 1)]);
+  const min = () => ((Date.now() - t0) / 60000).toFixed(1), H = [hands(a), hands(b)], bids = bidIndexOf(a, b);
   fs.mkdirSync(dir, { recursive: true });
   const data = `${dir}/data.jsonl`;
   fs.writeFileSync(data, JSON.stringify({ bids }) + "\n");
