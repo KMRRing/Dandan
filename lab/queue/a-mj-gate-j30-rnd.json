@@ -1,0 +1,8 @@
+{
+  "id": "a-mj-gate-j30-rnd",
+  "script": "mj-rollout.mjs",
+  "args": "{shard} {shards} {out} 100 20261493 main=lab/mahjong/nets/j30.json opp=random,random,random greedy=1 record=0",
+  "shards": 20,
+  "timeoutMin": 60,
+  "purpose": "Mahjong gate, j30 (j20 + 10 iterations), 2,000 hands on j10's deals; Fable 02:10Z: if Easy doesn't improve by j30, rollouts move to the fleet: three random-legal players."
+}

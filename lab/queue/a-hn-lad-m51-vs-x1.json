@@ -1,0 +1,8 @@
+{
+  "id": "a-hn-lad-m51-vs-x1",
+  "script": "hn-rollout.mjs",
+  "args": "{shard} {shards} {out} 10 20261490 main=lab/hanse/nets/m51.json opp=lab/hanse/nets/x1.json,lab/hanse/nets/x1.json,lab/hanse/nets/x1.json greedy=1 record=0",
+  "shards": 20,
+  "timeoutMin": 60,
+  "purpose": "Hanse: m51 against three copies of the exploiter x1, after training with x1 in one seat."
+}
