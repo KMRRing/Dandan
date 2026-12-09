@@ -1,0 +1,8 @@
+{
+  "id": "a-hn-m53",
+  "script": "hn-rollout.mjs",
+  "shards": 40,
+  "timeoutMin": 30,
+  "args": "{shard} {shards} {out} 50 20315000 main=lab/hanse/nets/m52.json opp=main,main,lab/hanse/nets/x1.json keep=0.3",
+  "purpose": "Hanse fleet loop (lab/hanse/hn-loop.mjs, Fable 9 Dec 2026): 2000 games of m52 against itself and the exploiter, 0.3 of the rows kept with advantages computed here, for hn-train.yml's m53."
+}
