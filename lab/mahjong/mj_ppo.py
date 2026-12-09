@@ -23,6 +23,7 @@ N_IN, N_OUT = 599, 76   # mj-features.mjs D, mj-actions.mjs N; mj-pnet.mjs refus
 ap = argparse.ArgumentParser()
 ap.add_argument("folder"); ap.add_argument("--out", required=True); ap.add_argument("--init")
 ap.add_argument("--h", default="256,256"); ap.add_argument("--epochs", type=int, default=3); ap.add_argument("--lr", type=float, default=3e-4)
+ap.add_argument("--retnorm", action="store_true", help="value targets scaled by a running std of returns instead of clipped at +-8 (Fable 9 Dec 22:26Z)")
 ap.add_argument("--batch", type=int, default=2048); ap.add_argument("--clip", type=float, default=0.2)
 ap.add_argument("--ent", type=float, default=0.01); ap.add_argument("--vf", type=float, default=0.5)
 ap.add_argument("--lam", type=float, default=0.95); ap.add_argument("--gamma", type=float, default=1.0)
@@ -108,6 +109,16 @@ if n == 0: sys.exit("mj_ppo: no recorded decisions in " + a.folder)
 print(f"mj_ppo: {n} decisions from {trajs} learner seat-hands ({games} hands), mean learner payment {float(np.mean(rets)):+.3f} x32, read in {time.time()-t0:.1f}s", flush=True)
 if a.init: net, prev = load(a.init)
 else: net, prev = Net([int(x) for x in a.h.split(",")]), {}
+# --retnorm (Fable 9 Dec 22:26Z): the value head learns the return divided by a running std (EMA of the variance, kept in the
+# net as "retstd"), not the return clipped at +-8. The saved value layer is scaled back by that std, so the JS side still reads
+# payments in its own units and nothing else changes; on load the scale is divided out again.
+retstd = float(prev.get("retstd", 0)) if a.retnorm else 0.0
+if a.retnorm:
+    var = float(np.var(ret)); retstd = float(np.sqrt(0.9 * retstd ** 2 + 0.1 * var)) if retstd else float(np.sqrt(var)) or 1.0
+    if prev.get("retstd"):
+        with torch.no_grad(): net.value.weight /= prev["retstd"]; net.value.bias /= prev["retstd"]
+    elif a.init:
+        with torch.no_grad(): net.value.weight /= retstd; net.value.bias /= retstd
 adv_n = (adv - adv.mean()) / (adv.std() + 1e-8)
 opt = torch.optim.Adam(net.parameters(), lr=a.lr, eps=1e-5)
 A, LP0, RET = torch.from_numpy(act), torch.from_numpy(lp_old), torch.from_numpy(ret); ADV = torch.from_numpy(adv_n.astype(np.float32))
@@ -123,7 +134,7 @@ for ep in range(a.epochs):
         ratio = torch.exp(lp - LP0[ti]); adv_b = ADV[ti]
         pi = -torch.min(ratio * adv_b, torch.clamp(ratio, 1 - a.clip, 1 + a.clip) * adv_b).mean()
         ent = -(logp_all.exp() * logp_all.masked_fill(~m, 0)).sum(-1).mean()
-        vl = F.mse_loss(v, RET[ti].clamp(-8, 8))
+        vl = F.mse_loss(v, RET[ti] / retstd) if a.retnorm else F.mse_loss(v, RET[ti].clamp(-8, 8))
         loss = pi + a.vf * vl - a.ent * ent
         opt.zero_grad(); loss.backward(); nn.utils.clip_grad_norm_(net.parameters(), 0.5); opt.step()
         with torch.no_grad():
@@ -140,10 +151,17 @@ print(f"mj_ppo: {secs:.1f}s of training on {n} decisions ({secs/n/passes*1e5:.1f
 name = a.name or os.path.splitext(os.path.basename(a.out))[0]
 # One table row an iteration (mj-ppo.yml appends it to lab/mahjong/loop-log.md), the columns of hn_ppo.py's: means over every
 # minibatch of every epoch run. Entropy falling fast or clip fraction past ~0.2 says the step was too big; KL is the drift from the rollout net.
+# explained variance of the value head over the whole batch, in payment units: 1 is perfect, 0 no better than the mean
+with torch.no_grad():
+    vs = torch.cat([net(dense(feats, idx))[1] for idx in np.array_split(np.arange(n), max(1, n // 8192))]) * (retstd or 1.0)
+ev = 1 - float(torch.var(RET - vs) / (torch.var(RET) + 1e-12))
+print(f"mj_ppo: value explained variance {ev:.3f}" + (f", return std {retstd:.3f}" if a.retnorm else ""), flush=True)
 k = total["k"]
-print(f"| {name} | {time.strftime('%Y-%m-%d %H:%MZ', time.gmtime())} | {n} | {games} | {total['ent']/k:.3f} | {total['clipfrac']/k:.3f} | {total['kl']/k:.4f} | {total['v']/k:.4f} | {passes}{' (KL stop)' if stop else ''} |")
+print(f"| {name} | {time.strftime('%Y-%m-%d %H:%MZ', time.gmtime())} | {n} | {games} | {total['ent']/k:.3f} | {total['clipfrac']/k:.3f} | {total['kl']/k:.4f} | {total['v']/k:.4f} | {passes}{' (KL stop)' if stop else ''} | {ev:.3f} |")
+if a.retnorm:
+    with torch.no_grad(): net.value.weight *= retstd; net.value.bias *= retstd
 h = [l.out_features for l in net.trunk]
 json.dump({"name": name, "kind": "mj-mlp", "in": N_IN, "out": N_OUT, "h": h, "parent": prev.get("name"), "iter": prev.get("iter", 0) + 1,
-           "decisions": prev.get("decisions", 0) + n, "trunk": [dump(l) for l in net.trunk], "policy": dump(net.policy), "value": dump(net.value)},
+           "decisions": prev.get("decisions", 0) + n, **({"retstd": retstd} if a.retnorm else {}), "trunk": [dump(l) for l in net.trunk], "policy": dump(net.policy), "value": dump(net.value)},
           open(a.out, "w"))
 print(f"mj_ppo: wrote {a.out} ({os.path.getsize(a.out)} bytes)")

@@ -1,4 +1,4 @@
-One row an iteration, appended by mj-ppo.yml with the net it commits (means over every minibatch of every epoch; mj_ppo.py). Entropy falling fast, or a clip fraction past ~0.2, says the step was too big; KL is the drift from the net that played the rollouts.
+One row an iteration, appended by mj-ppo.yml with the net it commits (means over every minibatch of every epoch; mj_ppo.py). Entropy falling fast, or a clip fraction past ~0.2, says the step was too big; KL is the drift from the net that played the rollouts. From j80 (10 Dec) a last column gives the value head's explained variance over the batch, and runs with --retnorm learn the return over a running std instead of clipped at +-8 (their value loss is in those units, not comparable with earlier rows).
 
 | net | at | rows | hands | entropy | clip fraction | approx KL | value loss | epochs |
 |---|---|---|---|---|---|---|---|---|
