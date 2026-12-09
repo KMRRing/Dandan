@@ -3,7 +3,7 @@
   "note": "Hanse's fleet loop (lab/hanse/hn-loop.mjs, .github/workflows/hn-loop.yml; Fable 9 Dec 2026 02:10Z). Set on to true to start it: the first step queues the rollouts for next from main.",
   "main": "m51",
   "next": "m52",
-  "phase": "wait",
+  "phase": "train",
   "done": 0,
   "games": 2000,
   "shardGames": 50,
@@ -19,8 +19,11 @@
   "ladderSeed": 20261490,
   "ladderPrev": "m51",
   "log": [
-    "2026-12-09T02:22:21.116Z a-hn-m52: 40 shards queued, m51 to play"
+    "2026-12-09T02:22:21.116Z a-hn-m52: 40 shards queued, m51 to play",
+    "2026-12-09T04:19:30.372Z a-hn-m52: 40/40 shards in: training m52 warm from m51"
   ],
   "job": "a-hn-m52",
-  "startedAt": 1796782941116
+  "startedAt": 1796782941116,
+  "trainAsked": 1796789970372,
+  "trainTries": 1
 }
