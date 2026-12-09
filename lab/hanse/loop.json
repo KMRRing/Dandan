@@ -1,5 +1,5 @@
 {
-  "on": true,
+  "on": false,
   "note": "Hanse's fleet loop (lab/hanse/hn-loop.mjs, .github/workflows/hn-loop.yml; Fable 9 Dec 2026 02:10Z). Set on to true to start it: the first step queues the rollouts for next from main.",
   "main": "m52",
   "next": "m53",

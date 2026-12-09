@@ -1,12 +1,20 @@
 // Liar's Dice gate read paired by deal (Fable 7 Dec 01:28Z: the net engine's loss to an exploiter no worse than Modicum's by
 // more than 2 SE, on shared deals): two ld-match.mjs jobs on the same seed, matched by pair id, the difference of the
 // engine's mean stakes a round (A minus B) with its SE over the shared pairs, beside each job's own mean. Read-only.
-// usage: node lab/ld-gate-pair.mjs <job A> <job B>
+// usage: node lab/ld-gate-pair.mjs <job A> <job B>; a job given as dir:<path> is read from that folder's part files instead of
+// the store (lab-shards.yml: runner jobs leave their parts as an artifact, 9 Dec)
+import fs from "node:fs";
 import { labStore } from "./lib.mjs";
 
-const store = await labStore(), [A, B] = process.argv.slice(2);
+const [A, B] = process.argv.slice(2), store = [A, B].every(j => j.startsWith("dir:")) ? null : await labStore();
 async function byPair(id) {
   const out = new Map();
+  if (id.startsWith("dir:")) {
+    const dir = id.slice(4);
+    for (const n of fs.readdirSync(dir).filter(n => /^part-\d+\.jsonl$/.test(n)))
+      for (const l of fs.readFileSync(`${dir}/${n}`, "utf8").split("\n")) if (l.startsWith("{")) { const q = JSON.parse(l); out.set(q.pair, q.mean); }
+    return out;
+  }
   for (const n of (await store.list(`results/${id}/`)).filter(n => /part-\d+\.jsonl$/.test(n))) {
     for (const l of ((await store.get(n)) || "").split("\n")) if (l.startsWith("{")) { const q = JSON.parse(l); out.set(q.pair, q.mean); }
   }

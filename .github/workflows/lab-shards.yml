@@ -1,0 +1,81 @@
+# A lab job's shards on GitHub's runners (Fable 9 Dec 12:18Z: with Spot gone, the lab runs on runners until a new fleet,
+# and no worker starts with an old key). The job spec is the queue file as the fleet would take it; each runner job plays
+# a few shards side by side (one a core) and uploads them as an artifact, so nothing writes to the store. The last job
+# gathers the parts into one artifact named after the job and, with `pair`, reads them against a stored job by deal.
+name: Lab job on runners
+on:
+  workflow_dispatch:
+    inputs:
+      spec: { description: "The job's queue file, e.g. lab/queue/a-ld-gate-r2p-lbr.json", required: true }
+      per: { description: "Shards a runner job plays side by side (a standard runner has 4 cores)", required: false, default: "4" }
+      pair: { description: "Optional: stored job to read against by deal with ld-gate-pair.mjs", required: false, default: "" }
+permissions:
+  contents: read
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs: { groups: "${{ steps.p.outputs.groups }}", id: "${{ steps.p.outputs.id }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - id: p
+        env: { SPEC: "${{ inputs.spec }}", PER: "${{ inputs.per }}" }
+        run: |
+          case "$SPEC" in lab/queue/*.json) ;; *) echo "spec must be a lab/queue/*.json file"; exit 1;; esac
+          case "$PER" in ""|*[!0-9]*) echo "bad per"; exit 1;; esac
+          node -e '
+            const s = require("./" + process.env.SPEC), per = +process.env.PER, g = [];
+            for (let i = 0; i * per < s.shards; i++) g.push(i);
+            console.log("groups=" + JSON.stringify(g)); console.log("id=" + s.id);
+          ' >> "$GITHUB_OUTPUT"
+  play:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      max-parallel: 16                                 # leaves runners free for the training loops and reads
+      matrix: { group: "${{ fromJSON(needs.plan.outputs.groups) }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Play the shards
+        env: { SPEC: "${{ inputs.spec }}", PER: "${{ inputs.per }}", GROUP: "${{ matrix.group }}" }
+        run: |
+          mkdir -p /tmp/out
+          node -e '
+            const { spawn } = require("child_process"), s = require("./" + process.env.SPEC), per = +process.env.PER, g = +process.env.GROUP;
+            const runs = [];
+            for (let k = g * per; k < Math.min(s.shards, (g + 1) * per); k++) {
+              const args = s.args.split(/\s+/).filter(Boolean).map(a => a.replace("{shard}", k).replace("{shards}", s.shards).replace("{out}", `/tmp/out/part-${k}.jsonl`));
+              runs.push(new Promise(r => spawn("node", ["--max-old-space-size=3000", "lab/" + s.script, ...args], { stdio: "inherit" }).on("exit", c => r(console.log(`shard ${k} exit ${c}`)))));
+            }
+            Promise.all(runs);
+          '
+      - uses: actions/upload-artifact@v4
+        with: { name: "part-${{ matrix.group }}", path: /tmp/out/ }
+  gather:
+    needs: [plan, play]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/download-artifact@v4
+        with: { path: "/tmp/results/${{ needs.plan.outputs.id }}", pattern: "part-*", merge-multiple: true }
+      - uses: actions/upload-artifact@v4
+        with: { name: "${{ needs.plan.outputs.id }}", path: "/tmp/results/${{ needs.plan.outputs.id }}/" }
+      - name: Read against the stored job
+        if: inputs.pair != ''
+        env:
+          LAB_READ_KEY: "${{ secrets.LAB_READ_KEY }}"
+          LAB_BUCKET: dandan-lab-807207481983
+          PAIR: "${{ inputs.pair }}"
+          ID: "${{ needs.plan.outputs.id }}"
+        run: |
+          case "$PAIR" in *[!A-Za-z0-9._-]*) echo "bad pair"; exit 1;; esac
+          ls "/tmp/results/$ID" | wc -l
+          printf '%s' "$LAB_READ_KEY" > "$RUNNER_TEMP/key.json"
+          LAB_KEY="$RUNNER_TEMP/key.json" node lab/ld-gate-pair.mjs "dir:/tmp/results/$ID" "$PAIR" | tee -a "$GITHUB_STEP_SUMMARY"
+          rm -f "$RUNNER_TEMP/key.json"
