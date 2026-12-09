@@ -2,3 +2,4 @@ One row an iteration, appended by hn-train.yml with the net it commits (means ov
 
 | net | at | rows | games | entropy | clip fraction | approx KL | value loss | epochs |
 |---|---|---|---|---|---|---|---|---|
+| m52 | 2026-12-09 04:21Z | 517293 | 2000 | 2.005 | 0.085 | 0.0067 | 0.0057 | 3 |
