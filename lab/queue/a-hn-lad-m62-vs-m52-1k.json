@@ -1,0 +1,8 @@
+{
+  "id": "a-hn-lad-m62-vs-m52-1k",
+  "script": "hn-rollout.mjs",
+  "args": "{shard} {shards} {out} 20 20261490 main=lab/hanse/nets/m62.json opp=lab/hanse/nets/m52.json,lab/hanse/nets/m52.json,lab/hanse/nets/m52.json greedy=1 record=0",
+  "shards": 50,
+  "timeoutMin": 60,
+  "purpose": "Hanse (Fable 9 Dec 22:26Z): m62 against three m52s at 1,000 games (SE ~1.4) on the same seed; the main if >= 2 SE over 25%."
+}
