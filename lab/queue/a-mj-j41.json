@@ -1,0 +1,8 @@
+{
+  "id": "a-mj-j41",
+  "script": "mj-rollout.mjs",
+  "shards": 20,
+  "timeoutMin": 30,
+  "args": "{shard} {shards} {out} 1000 20304000 main=lab/mahjong/nets/j40.json opp=main,main,main keep=0.25",
+  "purpose": "Mahjong fleet loop (lab/mahjong/mj-loop.mjs, 9 Dec 2026): 20000 hands of j40 against itself, 0.25 of the rows kept with advantages computed here, for mj-ppo.yml's j41."
+}
