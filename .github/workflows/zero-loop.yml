@@ -40,3 +40,12 @@ jobs:
             gh workflow run "$wf" --ref main "${args[@]}"
           done
           if grep -q '^QUEUE \|^RETIRE ' "$RUNNER_TEMP/out.txt" || ! git diff --quiet HEAD~1 -- lab/filler.json 2>/dev/null; then gh workflow run queue.yml --ref main; fi
+      # the other loops ride this one's clock (9 Dec): GitHub's own schedule starts runs late or not at all, and a worker already
+      # starts this workflow every 10 minutes (lab/worker.mjs schedule); each loop keeps one step at a time
+      - name: Other loops
+        env:
+          GH_TOKEN: "${{ github.token }}"
+        run: |
+          for wf in hn-loop.yml; do
+            if [ -z "$(gh run list -w "$wf" -L 5 --json status -q '.[] | select(.status != "completed") | .status')" ]; then gh workflow run "$wf" --ref main; fi
+          done
