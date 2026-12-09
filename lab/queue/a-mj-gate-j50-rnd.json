@@ -1,0 +1,8 @@
+{
+  "id": "a-mj-gate-j50-rnd",
+  "script": "mj-rollout.mjs",
+  "args": "{shard} {shards} {out} 100 20261493 main=lab/mahjong/nets/j50.json opp=random,random,random greedy=1 record=0",
+  "shards": 20,
+  "timeoutMin": 60,
+  "purpose": "Mahjong gate on runners, j50 (j40 + 10 runner iterations of 3,000 hands), 2,000 hands on j10's deals: three random-legal players."
+}

@@ -10,6 +10,7 @@ on:
       jobs: { description: "Rollout jobs (hn-rollout.mjs), comma-separated; empty: start from init with the runner's own rollouts", required: false, default: "" }
       iters: { description: "Further self-play iterations on the runner (rollouts, then PPO), each warm from the last", required: false, default: "0" }
       opp: { description: "The other three seats on the runner (hn-rollout opp=): main,main,main is self-play; frozen net paths make an exploiter (only the learner's seats are recorded)", required: false, default: "main,main,main" }
+      keep: { description: "Share of recorded rows kept (the rollout computes GAE first, so a sample is unbiased); 1 keeps all", required: false, default: "1" }
       games: { description: "Self-play games an iteration on the runner (4 seats, every seat recorded)", required: false, default: "224" }
       init: { description: "The net that played the rollouts (a path in the repo), empty for a fresh one", required: false, default: "" }
       args: { description: "More hn_ppo.py arguments", required: false, default: "--epochs 3" }
@@ -43,6 +44,7 @@ jobs:
           init=""; if [ -n "${{ inputs.init }}" ]; then init="--init ${{ inputs.init }}"; fi
           name="${{ inputs.name || 'trial' }}"; case "$name" in *[!A-Za-z0-9._-]*) echo "bad name"; exit 1;; esac
           case "${{ inputs.iters }}${{ inputs.games }}" in *[!0-9]*) echo "bad iters/games"; exit 1;; esac
+          case "${{ inputs.keep }}" in ""|*[!0-9.]*) echo "bad keep"; exit 1;; esac
           mkdir -p lab/hanse/nets
           if [ -n "${{ inputs.jobs }}" ]; then
             python3 lab/hanse/hn_ppo.py "$RUNNER_TEMP/games" ${{ inputs.args }} $init --name "$name" --out "$RUNNER_TEMP/net.json" | tee "$RUNNER_TEMP/log.txt"
@@ -52,7 +54,7 @@ jobs:
           for i in $(seq 1 "${{ inputs.iters }}"); do
             cp "$RUNNER_TEMP/net.json" lab/hanse/nets/_cur.json; rm -rf "$RUNNER_TEMP/it"; mkdir -p "$RUNNER_TEMP/it"
             per=$(( (${{ inputs.games }} + cores - 1) / cores ))
-            for k in $(seq 0 $((cores - 1))); do node lab/hn-rollout.mjs $k $cores "$RUNNER_TEMP/it/part-$k.jsonl" $per $((20261500 + 100 * i + k)) main=lab/hanse/nets/_cur.json "opp=$OPP" & done; wait
+            for k in $(seq 0 $((cores - 1))); do node lab/hn-rollout.mjs $k $cores "$RUNNER_TEMP/it/part-$k.jsonl" $per $((20261500 + 100 * i + k)) main=lab/hanse/nets/_cur.json "opp=$OPP" keep=${{ inputs.keep }} & done; wait
             echo "iteration $i:" | tee -a "$RUNNER_TEMP/log.txt"
             python3 lab/hanse/hn_ppo.py "$RUNNER_TEMP/it" ${{ inputs.args }} --init lab/hanse/nets/_cur.json --name "$name-i$i" --out "$RUNNER_TEMP/net.json" | tail -3 | tee -a "$RUNNER_TEMP/log.txt"
             # every fifth iteration is kept as a past main for the league's opponents (hn-league.md)

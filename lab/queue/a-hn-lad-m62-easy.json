@@ -1,0 +1,8 @@
+{
+  "id": "a-hn-lad-m62-easy",
+  "script": "hn-rollout.mjs",
+  "args": "{shard} {shards} {out} 10 20261490 main=lab/hanse/nets/m62.json opp=bot:easy,bot:easy,bot:easy greedy=1 record=0",
+  "shards": 20,
+  "timeoutMin": 60,
+  "purpose": "Hanse ladder on GitHub runners (Fable 9 Dec 14:20Z: m62, trained at 224 games an iteration, is not the main until it beats m52 on Easy and against three m52s by >= 2 SE), same deals: m62 with three Easy bots."
+}
