@@ -1,0 +1,8 @@
+{
+  "id": "a-ld-h5b-3v3",
+  "script": "ld-late-labels.mjs",
+  "args": "{shard} {shards} {out} 3 3 blueprint=lab/liars/nets/3v3-p3.json lnet=lab/liars/nets/3v3-v6.json height=5 rows=1000 cap=5000 seed=12",
+  "shards": 64,
+  "timeoutMin": 120,
+  "purpose": "Liar's Dice 3v3 (Fable 10 Dec 14:40Z, (b)): double h5 rows to tighten v5 before h4 is relabelled. Same scheme as a-ld-h5-3v3, new seed."
+}
