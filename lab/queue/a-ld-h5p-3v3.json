@@ -1,0 +1,8 @@
+{
+  "id": "a-ld-h5p-3v3",
+  "script": "ld-late-labels.mjs",
+  "args": "{shard} {shards} {out} 3 3 blueprint=lab/liars/nets/3v3-p3.json lnet=lab/liars/nets/3v3-v6.json height=5 rows=500 cap=5000 seed=13 perturb=0.5",
+  "shards": 32,
+  "timeoutMin": 120,
+  "purpose": "Liar's Dice 3v3 (Fable 10 Dec 18:38Z (3)): h5 states from the blueprint walk with ranges perturbed lognormally (sigma 0.5) before labelling, the cheaper supplement to cut-query rows for v5c. Same labeller as a-ld-h5-3v3."
+}
