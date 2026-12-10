@@ -39,10 +39,15 @@ function rowsIn(dirs) {
     }
   return { bids, rows };
 }
-const start = rowsIn(opt("train")), held = rowsIn(opt("held")).rows, bids = start.bids;
+const start = rowsIn(opt("train")), bids = start.bids;
+// held-out sets are distinct states none of which is in training (Fable 10 Dec 16:45Z): rounds reaching a height by the same
+// public path repeat x, and training keeps those repeats, but a held state that is also trained on is leakage
+const trainKeys = new Set(start.rows.map(r => JSON.stringify(r.x)));
+const clean = rows => [...new Map(rows.map(r => [JSON.stringify(r.x), r])).entries()].filter(([k]) => !trainKeys.has(k)).map(([, r]) => r);
+const held = clean(rowsIn(opt("held")).rows);
 const early = Number(opt("early", 0)), earlyHeight = Number(opt("earlyheight", 3)), states = Number(opt("states", 1000));
 // the second held-out set is the exact rows at heights 2..earlyheight (an untagged row is kept)
-const held2 = opt("held2", "") ? rowsIn(opt("held2")).rows.filter(r => r.height === undefined || (r.height >= 2 && r.height <= earlyHeight)) : [];
+const held2 = opt("held2", "") ? clean(rowsIn(opt("held2")).rows).filter(r => r.height === undefined || (r.height >= 2 && r.height <= earlyHeight)) : [];
 fs.mkdirSync(dir, { recursive: true });
 const data = `${dir}/fit.jsonl`;
 // weigh=height (Fable 10 Dec 10:32Z): every height's rows carry the same total loss weight, so a height with few rows (h4 at

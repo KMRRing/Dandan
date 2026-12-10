@@ -1,0 +1,8 @@
+{
+  "id": "a-ld-d3conv-3v3",
+  "script": "ld-d3-conv.mjs",
+  "args": "{shard} {shards} {out} 3 3 blueprint=lab/liars/nets/3v3-p3.json lnet=lab/liars/nets/3v3-v5.json height=4 cap=200000 min=5000 states=3 seed=51",
+  "shards": 4,
+  "timeoutMin": 150,
+  "purpose": "Liar's Dice 3v3 (Fable 10 Dec 16:45Z (2)): 12 h4 states under 200k nodes from the labeller's walk; exact vs depth-2 at 100 passes and depth-3 at 100/400/1000 over v5, gap and time per state. Falling gap = unconverged; flat = the net at deeper cuts."
+}
