@@ -1,0 +1,29 @@
+// Liar's Dice label error (Fable 10 Dec 10:32Z, 3v3 check 2): the same states labelled twice, by depth-2 solves over a value
+// net and again deeper (exact where the subtree fits the cap, depth-3 over the net otherwise); rows pair by their input.
+// The mean absolute gap is the cheap label's error against the better one, split by how the deeper label was made.
+// usage: node lab/liars/ld-label-diff.mjs dir:<cheap labels> dir:<deeper labels>
+import fs from "node:fs";
+import path from "node:path";
+
+const [cheap, deep] = process.argv.slice(2).map(a => a.replace(/^dir:/, ""));
+function rows(d) {
+  const m = new Map();
+  for (const f of fs.readdirSync(d, { recursive: true }).filter(f => f.endsWith(".jsonl")))
+    for (const l of fs.readFileSync(path.join(d, f), "utf8").split("\n")) {
+      if (!l.startsWith("{")) continue;
+      const r = JSON.parse(l);
+      if (r.x) m.set(JSON.stringify(r.x), r);
+    }
+  return m;
+}
+const A = rows(cheap), B = rows(deep), gap = { exact: [0, 0, 0], net: [0, 0, 0] };
+for (const [k, b] of B) {
+  const a = A.get(k);
+  if (!a) continue;
+  const g = gap[b.by === "net" ? "net" : "exact"];
+  g[0] += b.y.reduce((s, y, i) => s + Math.abs(y - a.y[i]), 0); g[1] += b.y.length; g[2]++;
+}
+const line = ([e, m, n]) => n ? `${(e / m).toFixed(5)} on ${n} states` : "none";
+console.log(`${B.size} deeper labels, ${gap.exact[2] + gap.net[2]} paired with ${A.size} cheap ones`);
+console.log(`  label gap where the deeper label is exact: ${line(gap.exact)}; where it is depth-3 over the net: ${line(gap.net)}`);
+console.log(`  all: ${line([gap.exact[0] + gap.net[0], gap.exact[1] + gap.net[1], gap.exact[2] + gap.net[2]])}`);

@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       runs: { description: "lab-shards run ids, comma-separated", required: true }
-      script: { description: "Reader in lab/ (ld-gate-pair.mjs, hn-gate-sum.mjs, mj-gate-sum.mjs)", required: true }
+      script: { description: "Reader in lab/ (ld-gate-pair.mjs, hn-gate-sum.mjs, mj-gate-sum.mjs, liars/ld-label-diff.mjs)", required: true }
       args: { description: "Its arguments; dir:/tmp/results/<job> for a runner job, a plain id for a stored one", required: true }
 permissions:
   contents: read
@@ -33,7 +33,7 @@ jobs:
           SCRIPT: "${{ inputs.script }}"
           ARGS: "${{ inputs.args }}"
         run: |
-          case "$SCRIPT" in ld-gate-pair.mjs|hn-gate-sum.mjs|mj-gate-sum.mjs) ;; *) echo "reader not allowed"; exit 1;; esac
+          case "$SCRIPT" in ld-gate-pair.mjs|hn-gate-sum.mjs|mj-gate-sum.mjs|liars/ld-label-diff.mjs) ;; *) echo "reader not allowed"; exit 1;; esac
           case "$ARGS" in *[!A-Za-z0-9._/:\ -]*) echo "bad args"; exit 1;; esac
           printf '%s' "$LAB_READ_KEY" > "$RUNNER_TEMP/key.json"
           LAB_KEY="$RUNNER_TEMP/key.json" node "lab/$SCRIPT" $ARGS | tee -a "$GITHUB_STEP_SUMMARY"

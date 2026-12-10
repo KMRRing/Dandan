@@ -11,7 +11,7 @@
 // at heights 2-3 (ld-read3.mjs rows=1), whose error is read beside the late one and stops the loop on the same two-rises rule.
 // train= and held= each take several dirs, comma-separated.
 // usage: node lab/liars/ld-rebel-sampled.mjs <a> <b> <dir> train=<dir of jsonl> held=<dir of jsonl> [rounds=5]
-//        [early=0] [earlyheight=3] [held2=<dir>] [states=1000] [per=1000] [passes=100] [depth=2] [epochs=600] [first=1500] [h=256,256] [explore=0.25] [seed=1] [out=]
+//        [early=0] [earlyheight=3] [held2=<dir>] [weigh=height] [states=1000] [per=1000] [passes=100] [depth=2] [epochs=600] [first=1500] [h=256,256] [explore=0.25] [seed=1] [out=]
 import fs from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
@@ -45,7 +45,12 @@ const early = Number(opt("early", 0)), earlyHeight = Number(opt("earlyheight", 3
 const held2 = opt("held2", "") ? rowsIn(opt("held2")).rows.filter(r => r.height === undefined || (r.height >= 2 && r.height <= earlyHeight)) : [];
 fs.mkdirSync(dir, { recursive: true });
 const data = `${dir}/fit.jsonl`;
-fs.writeFileSync(data, JSON.stringify({ bids, n0: H[0].length }) + "\n" + start.rows.map(({ x, y }) => JSON.stringify({ x, y })).join("\n") + "\n");
+// weigh=height (Fable 10 Dec 10:32Z): every height's rows carry the same total loss weight, so a height with few rows (h4 at
+// ~12%) is not drowned by the ones below the cut it was built over; untagged rows count as one height of their own
+const weighByHeight = opt("weigh", "") === "height", perHeight = new Map();
+for (const r of start.rows) perHeight.set(r.height, (perHeight.get(r.height) ?? 0) + 1);
+const weightOf = r => weighByHeight ? +(start.rows.length / perHeight.size / perHeight.get(r.height)).toFixed(4) : undefined;
+fs.writeFileSync(data, JSON.stringify({ bids, n0: H[0].length }) + "\n" + start.rows.map(r => JSON.stringify({ x: r.x, y: r.y, w: weightOf(r) })).join("\n") + "\n");
 const train = (out, init, epochs) => execFileSync("python3", [new URL("./ld_value.py", import.meta.url).pathname, data, "--out", out, "--h", h, "--epochs", String(epochs), ...(init ? ["--init", init] : [])], { encoding: "utf8" })
   .trim().split("\n").filter(l => /epoch/.test(l)).slice(-1).join("");
 
@@ -66,6 +71,9 @@ console.log(`round 0: held-out error ${last.toFixed(5)}${held2.length ? `, heigh
 // labels built backwards by height need each height's error on its own (Fable, 3v3 recipe v1)
 const heights = [...new Set(held2.map(r => r.height).filter(h => h !== undefined))].sort((x, y) => y - x);
 if (heights.length > 1) console.log(`  by height: ${heights.map(h => `h${h} ${errorOn(j, held2.filter(r => r.height === h)).toFixed(5)}`).join(", ")}`);
+// training error by height beside the held-out one tells underfitting (both high) from too few rows (train low, held high)
+const trainHeights = [...perHeight.keys()].filter(h => h !== undefined).sort((x, y) => y - x);
+if (trainHeights.length > 1) console.log(`  train by height: ${trainHeights.map(h => `h${h} ${errorOn(j, start.rows.filter(r => r.height === h)).toFixed(5)} (${perHeight.get(h)} rows)`).join(", ")}${weighByHeight ? "; weighted per height" : ""}`);
 for (let r = 1; r <= Number(opt("rounds", 5)); r++) {
   const front = frontierOf(j, H, bids, eps);
   // Two reservoirs of cut queries when early > 0, early ones (height ≤ earlyheight) given `early` of the `per` slots, so a
