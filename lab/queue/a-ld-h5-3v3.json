@@ -1,0 +1,8 @@
+{
+  "id": "a-ld-h5-3v3",
+  "script": "ld-late-labels.mjs",
+  "args": "{shard} {shards} {out} 3 3 blueprint=lab/liars/nets/3v3-p3.json lnet=lab/liars/nets/3v3-v6.json height=5 rows=1000 cap=5000 seed=11",
+  "shards": 64,
+  "timeoutMin": 120,
+  "purpose": "Liar's Dice 3v3 recipe v1, step 3 (Fable 9 Dec 08:15Z): height-5 states from p3-blueprint play, labelled by depth-2 solves with 3v3-v6 at the cuts (exact under 5k nodes); training rows. ~25 rows/min/core locally, mostly exact. Runner job."
+}
