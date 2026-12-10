@@ -16,14 +16,16 @@ function rows(d) {
     }
   return m;
 }
-const A = rows(cheap), B = rows(deep), gap = { exact: [0, 0, 0], net: [0, 0, 0] };
+const A = rows(cheap), B = rows(deep), gap = { exact: [0, 0, 0], net: [0, 0, 0], both: [0, 0, 0], test: [0, 0, 0] };
 for (const [k, b] of B) {
   const a = A.get(k);
   if (!a) continue;
-  const g = gap[b.by === "net" ? "net" : "exact"];
-  g[0] += b.y.reduce((s, y, i) => s + Math.abs(y - a.y[i]), 0); g[1] += b.y.length; g[2]++;
+  const e = b.y.reduce((s, y, i) => s + Math.abs(y - a.y[i]), 0);
+  // where both are exact the gap is solver noise; where only the deeper one is, it is the cheap label's real error
+  for (const k of [b.by === "net" ? "net" : "exact", ...(b.by === "net" ? [] : [a.by === "net" ? "test" : "both"])]) { gap[k][0] += e; gap[k][1] += b.y.length; gap[k][2]++; }
 }
 const line = ([e, m, n]) => n ? `${(e / m).toFixed(5)} on ${n} states` : "none";
 console.log(`${B.size} deeper labels, ${gap.exact[2] + gap.net[2]} paired with ${A.size} cheap ones`);
 console.log(`  label gap where the deeper label is exact: ${line(gap.exact)}; where it is depth-3 over the net: ${line(gap.net)}`);
+console.log(`  of the exact ones, cheap label also exact: ${line(gap.both)}; cheap label depth-2 over the net: ${line(gap.test)}`);
 console.log(`  all: ${line([gap.exact[0] + gap.net[0], gap.exact[1] + gap.net[1], gap.exact[2] + gap.net[2]])}`);
