@@ -1,0 +1,8 @@
+{
+  "id": "a-ld-h4-3v3-held",
+  "script": "ld-late-labels.mjs",
+  "args": "{shard} {shards} {out} 3 3 blueprint=lab/liars/nets/3v3-p3.json lnet=lab/liars/nets/3v3-v5.json height=4 rows=120 cap=5000 seed=98",
+  "shards": 8,
+  "timeoutMin": 120,
+  "purpose": "Liar's Dice 3v3 recipe v1, step 4: height-4 states labelled by depth-2 solves with 3v3-v5 at the cuts (exact under 5k nodes); the fixed held-out set at h4 (its own seed). ~10 rows/min/core locally. Runner job."
+}
