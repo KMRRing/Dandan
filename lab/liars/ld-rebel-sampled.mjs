@@ -63,6 +63,9 @@ console.log(`  fit on the late labels: ${train(path0, opt("init", ""), Number(op
 let j = JSON.parse(fs.readFileSync(path0, "utf8")), last = errorOn(j, held), rises = 0, lastCut = Infinity, cutRises = 0;
 let last2 = held2.length ? errorOn(j, held2) : 0, rises2 = 0;
 console.log(`round 0: held-out error ${last.toFixed(5)}${held2.length ? `, height 2-${earlyHeight} held-out ${last2.toFixed(5)}` : ""} (${min()} min)`);
+// labels built backwards by height need each height's error on its own (Fable, 3v3 recipe v1)
+const heights = [...new Set(held2.map(r => r.height).filter(h => h !== undefined))].sort((x, y) => y - x);
+if (heights.length > 1) console.log(`  by height: ${heights.map(h => `h${h} ${errorOn(j, held2.filter(r => r.height === h)).toFixed(5)}`).join(", ")}`);
 for (let r = 1; r <= Number(opt("rounds", 5)); r++) {
   const front = frontierOf(j, H, bids, eps);
   // Two reservoirs of cut queries when early > 0, early ones (height ≤ earlyheight) given `early` of the `per` slots, so a
