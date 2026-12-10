@@ -1,0 +1,8 @@
+{
+  "id": "a-hn-lad-m82-vs-m72-1k",
+  "script": "hn-rollout.mjs",
+  "args": "{shard} {shards} {out} 20 20261490 main=lab/hanse/nets/m82.json opp=lab/hanse/nets/m72.json,lab/hanse/nets/m72.json,lab/hanse/nets/m72.json greedy=1 record=0",
+  "shards": 50,
+  "timeoutMin": 60,
+  "purpose": "Hanse at 1,000 games (Fable 10 Dec 02:28Z: check for self-play cycling), same deals: m82 against three m72s; the main only if >= 2 SE over 25% and it holds against Easy."
+}

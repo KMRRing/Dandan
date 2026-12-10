@@ -1,0 +1,8 @@
+{
+  "id": "a-hn-lad-m72-easy-1k",
+  "script": "hn-rollout.mjs",
+  "args": "{shard} {shards} {out} 20 20261490 main=lab/hanse/nets/m72.json opp=bot:easy,bot:easy,bot:easy greedy=1 record=0",
+  "shards": 50,
+  "timeoutMin": 60,
+  "purpose": "Hanse at 1,000 games (Fable 10 Dec 02:28Z: check for self-play cycling), same deals: m72 with three Easy bots."
+}

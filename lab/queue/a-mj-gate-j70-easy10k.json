@@ -1,0 +1,8 @@
+{
+  "id": "a-mj-gate-j70-easy10k",
+  "script": "mj-rollout.mjs",
+  "args": "{shard} {shards} {out} 100 20261493 main=lab/mahjong/nets/j70.json opp=bot:easy,bot:easy,bot:easy greedy=1 record=0",
+  "shards": 100,
+  "timeoutMin": 60,
+  "purpose": "Mahjong (Fable 10 Dec 02:28Z): j70 with three Easy bots on 10,000 hands, the same seed for j70 and j80 so hands pair (mj-gate-sum.mjs pair)."
+}
