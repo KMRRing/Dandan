@@ -2,8 +2,8 @@
   "id": "a-ld-cut-3v3",
   "script": "ld-late-labels.mjs",
   "artruns": "48623673336",
-  "args": "{shard} {shards} {out} 3 3 blueprint=lab/liars/nets/3v3-p3.json lnet=lab/liars/nets/3v3-v5.json fromcuts=/tmp/fetch/a-ld-h4cut-3v3 cap=50000 depth=3 passes=400 split=train rows=60",
+  "args": "{shard} {shards} {out} 3 3 blueprint=lab/liars/nets/3v3-p3.json lnet=lab/liars/nets/3v3-v5.json fromcuts=/tmp/fetch/a-ld-h4cut-3v3 cap=20000 depth=3 passes=400 split=train rows=60",
   "shards": 24,
   "timeoutMin": 200,
-  "purpose": "Liar's Dice 3v3 cut-query set (Fable 10 Dec 18:38Z (2),(3),(5)): the cut queries logged by a-ld-h4cut-3v3 (h4 depth-2 solves over v5), train split (a fixed tenth by hash is held), relabelled exact under 50k nodes, else depth-3 at 400 passes over v5 (gap to exact 0.003 on the conv test)."
+  "purpose": "Liar's Dice 3v3 cut-query set (Fable 10 Dec 18:38Z (2),(3),(5)): the cut queries logged by a-ld-h4cut-3v3 (h4 depth-2 solves over v5), train split (a fixed tenth by hash is held), relabelled exact under 20k nodes (Fable 10 Dec 20:40Z), else depth-3 at 400 passes over v5 (gap to exact 0.003 on the conv test)."
 }
