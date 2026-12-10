@@ -1,0 +1,8 @@
+{
+  "id": "a-ld-h4cut-3v3",
+  "script": "ld-late-labels.mjs",
+  "args": "{shard} {shards} {out} 3 3 blueprint=lab/liars/nets/3v3-p3.json lnet=lab/liars/nets/3v3-v5.json height=4 rows=40 cap=5000 seed=61 cutlog=0.01",
+  "shards": 8,
+  "timeoutMin": 120,
+  "purpose": "Liar's Dice 3v3 cut-query set (Fable 10 Dec 18:38Z (2)): h4 depth-2 solves over v5 as the labeller runs them, each frontier query logged with chance 0.01 to part-k.jsonl.cuts.jsonl. The logged (hist, reach) states are relabelled with fromcuts= for a cut-query held set and training rows."
+}
