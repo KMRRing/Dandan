@@ -22,7 +22,8 @@
 //                  `who` is there because the hist alone doesn't say who opened. Own rng, so the walk and labels don't move.
 //   fromcuts=<d,d> instead of walking, relabel the *.cuts.jsonl rows under these dirs (this shard's index mod shards, at
 //                  most rows=): rebuilt by walking lazyTree along hist, labelled as above at the logged floored reach,
-//                  rows get kind:"cut". Needs the same a b and, unless a node is under cap, lnet.
+//                  rows get kind:"cut". Needs the same a b and, unless a node is under cap, lnet. split=held|train
+//                  keeps a fixed tenth of the cuts (by a hash of hist and reach) or the other nine tenths.
 //   perturb=<s>    each labelled state's ranges are multiplied by exp(s*z), z standard normal, before flooring (ReBeL-style
 //                  varied beliefs, cheaper than cuts); rows get kind:"perturb". Own rng, the walk visits the same states.
 import fs from "node:fs";
@@ -91,7 +92,12 @@ const t0 = Date.now();
 let rows = 0, rounds = 0;
 if (fromcuts) {
   const files = fromcuts.split(",").flatMap(d => fs.readdirSync(d).filter(f => f.endsWith(".cuts.jsonl")).sort().map(f => `${d}/${f}`));
-  const mine = files.flatMap(f => fs.readFileSync(f, "utf8").split("\n").filter(Boolean)).filter((_, i) => i % Number(process.argv[3]) === Number(shard));
+  // split=held keeps the tenth of cuts whose (hist, reach) hashes to 0 mod 10, split=train the rest, so the two sets are
+  // disjoint by state however the shards divide them
+  const split = opt("split", ""), tenth = l => [...l].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % 10 === 0;
+  const mine = files.flatMap(f => fs.readFileSync(f, "utf8").split("\n").filter(Boolean))
+    .filter(l => !split || (split === "held") === tenth(JSON.stringify((({ hist, reach }) => [hist, reach])(JSON.parse(l)))))
+    .filter((_, i) => i % Number(process.argv[3]) === Number(shard));
   for (const line of mine) {
     if (rows >= want) break;
     const c = JSON.parse(line);

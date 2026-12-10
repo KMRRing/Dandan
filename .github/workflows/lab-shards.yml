@@ -11,6 +11,7 @@ on:
       pair: { description: "Optional: stored job to read against by deal with ld-gate-pair.mjs", required: false, default: "" }
 permissions:
   contents: read
+  actions: read                                        # a spec's `artruns` reads earlier runs' artifacts
 jobs:
   plan:
     runs-on: ubuntu-latest
@@ -39,6 +40,18 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
+      - name: Earlier runs' results
+        # a spec's artruns (lab-shards run ids) puts each run's job artifact in /tmp/fetch/<job>, for scripts that build on
+        # earlier results such as ld-late-labels fromcuts= (Fable 10 Dec 18:38Z, the cut-query set)
+        env: { GH_TOKEN: "${{ github.token }}", SPEC: "${{ inputs.spec }}" }
+        run: |
+          runs=$(node -e 'console.log((require("./" + process.env.SPEC).artruns || "").toString())')
+          case "$runs" in *[!0-9,]*) echo "bad artruns"; exit 1;; esac
+          for r in ${runs//,/ }; do
+            for n in $(gh api "repos/${{ github.repository }}/actions/runs/$r/artifacts" -q '.artifacts[] | select(.name | startswith("part-") | not) | .name'); do
+              gh run download "$r" -R "${{ github.repository }}" -n "$n" -D "/tmp/fetch/$n"; echo "$n: $(ls /tmp/fetch/$n | wc -l) files"
+            done
+          done
       - name: Play the shards
         env: { SPEC: "${{ inputs.spec }}", PER: "${{ inputs.per }}", GROUP: "${{ matrix.group }}" }
         run: |
