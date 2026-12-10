@@ -50,11 +50,13 @@ jobs:
             python3 lab/hanse/hn_ppo.py "$RUNNER_TEMP/games" ${{ inputs.args }} $init --name "$name" --out "$RUNNER_TEMP/net.json" | tee "$RUNNER_TEMP/log.txt"
           else cp "${{ inputs.init }}" "$RUNNER_TEMP/net.json"; fi
           case "$OPP" in *[!A-Za-z0-9._/:,-]*) echo "bad opp"; exit 1;; esac
+          # rollout seeds by (parent net, iteration), so a retrain from any net draws fresh deals (Fable 10 Dec 12:34Z)
+          base=0; [ -f "$RUNNER_TEMP/net.json" ] && base=$(( 0x$(sha256sum "$RUNNER_TEMP/net.json" | cut -c1-6) * 1000 ))
           cores=$(nproc)
           for i in $(seq 1 "${{ inputs.iters }}"); do
             cp "$RUNNER_TEMP/net.json" lab/hanse/nets/_cur.json; rm -rf "$RUNNER_TEMP/it"; mkdir -p "$RUNNER_TEMP/it"
             per=$(( (${{ inputs.games }} + cores - 1) / cores ))
-            for k in $(seq 0 $((cores - 1))); do node lab/hn-rollout.mjs $k $cores "$RUNNER_TEMP/it/part-$k.jsonl" $per $((20261500 + 100 * i + k)) main=lab/hanse/nets/_cur.json "opp=$OPP" keep=${{ inputs.keep }} & done; wait
+            for k in $(seq 0 $((cores - 1))); do node lab/hn-rollout.mjs $k $cores "$RUNNER_TEMP/it/part-$k.jsonl" $per $((base + 20261500 + 100 * i + k)) main=lab/hanse/nets/_cur.json "opp=$OPP" keep=${{ inputs.keep }} & done; wait
             echo "iteration $i:" | tee -a "$RUNNER_TEMP/log.txt"
             python3 lab/hanse/hn_ppo.py "$RUNNER_TEMP/it" ${{ inputs.args }} --init lab/hanse/nets/_cur.json --name "$name-i$i" --out "$RUNNER_TEMP/net.json" | tail -3 | tee -a "$RUNNER_TEMP/log.txt"
             # every fifth iteration is kept as a past main for the league's opponents (hn-league.md)

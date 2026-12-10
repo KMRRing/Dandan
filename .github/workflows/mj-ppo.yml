@@ -46,13 +46,15 @@ jobs:
           if [ -n "${{ inputs.jobs }}" ]; then
             python3 lab/mahjong/mj_ppo.py "$RUNNER_TEMP/games" ${{ inputs.args }} $init --name "$name" --out "$RUNNER_TEMP/net.json" | tee "$RUNNER_TEMP/log.txt"
           elif [ -n "${{ inputs.init }}" ]; then cp "${{ inputs.init }}" "$RUNNER_TEMP/net.json"; fi
+          # rollout seeds by (parent net, iteration), so a retrain from any net draws fresh deals (Fable 10 Dec 12:34Z)
+          base=0; [ -f "$RUNNER_TEMP/net.json" ] && base=$(( 0x$(sha256sum "$RUNNER_TEMP/net.json" | cut -c1-6) * 1000 ))
           cores=$(nproc)
           for i in $(seq 1 "${{ inputs.iters }}"); do
             # no net yet (iteration 0): the uniform-random policy plays and PPO starts a fresh net (Fable: from random, no imitation)
             if [ -f "$RUNNER_TEMP/net.json" ]; then cp "$RUNNER_TEMP/net.json" lab/mahjong/nets/_cur.json; main=lab/mahjong/nets/_cur.json; initarg="--init lab/mahjong/nets/_cur.json"; else main=random; initarg=""; fi
             rm -rf "$RUNNER_TEMP/it"; mkdir -p "$RUNNER_TEMP/it"
             per=$(( (${{ inputs.games }} + cores - 1) / cores ))
-            for k in $(seq 0 $((cores - 1))); do node lab/mj-rollout.mjs $k $cores "$RUNNER_TEMP/it/part-$k.jsonl" $per $((20261500 + 100 * i + k)) main=$main opp=main,main,main keep=${{ inputs.keep }} & done; wait
+            for k in $(seq 0 $((cores - 1))); do node lab/mj-rollout.mjs $k $cores "$RUNNER_TEMP/it/part-$k.jsonl" $per $((base + 20261500 + 100 * i + k)) main=$main opp=main,main,main keep=${{ inputs.keep }} & done; wait
             echo "iteration $i:" | tee -a "$RUNNER_TEMP/log.txt"
             python3 lab/mahjong/mj_ppo.py "$RUNNER_TEMP/it" ${{ inputs.args }} $initarg --name "$name-i$i" --out "$RUNNER_TEMP/net.json" | tail -3 | tee -a "$RUNNER_TEMP/log.txt"
             # every fifth iteration is kept as a past main for the league's opponents (hn-league.md)
