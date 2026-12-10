@@ -11,7 +11,7 @@
 // at heights 2-3 (ld-read3.mjs rows=1), whose error is read beside the late one and stops the loop on the same two-rises rule.
 // train= and held= each take several dirs, comma-separated.
 // usage: node lab/liars/ld-rebel-sampled.mjs <a> <b> <dir> train=<dir of jsonl> held=<dir of jsonl> [rounds=5]
-//        [early=0] [earlyheight=3] [held2=<dir>] [weigh=height] [states=1000] [per=1000] [passes=100] [depth=2] [epochs=600] [first=1500] [h=256,256] [explore=0.25] [seed=1] [out=]
+//        [early=0] [earlyheight=3] [held2=<dir>] [weigh=height] [cutweight=1] [states=1000] [per=1000] [passes=100] [depth=2] [epochs=600] [first=1500] [h=256,256] [explore=0.25] [seed=1] [out=]
 import fs from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
@@ -35,7 +35,7 @@ function rowsIn(dirs) {
     for (const l of fs.readFileSync(path.join(d, f), "utf8").split("\n")) {
       if (!l.startsWith("{")) continue;
       const r = JSON.parse(l);
-      if (r.bids) bids ??= r.bids; else if (r.x) rows.push({ x: r.x, y: r.y, height: r.height });
+      if (r.bids) bids ??= r.bids; else if (r.x) rows.push({ x: r.x, y: r.y, height: r.height, kind: r.kind });
     }
   return { bids, rows };
 }
@@ -55,7 +55,13 @@ const data = `${dir}/fit.jsonl`;
 // ~12%) is not drowned by the ones below the cut it was built over; untagged rows count as one height of their own
 const weighByHeight = opt("weigh", "") === "height", perHeight = new Map();
 for (const r of start.rows) perHeight.set(r.height, (perHeight.get(r.height) ?? 0) + 1);
-const weightOf = r => weighByHeight ? +(start.rows.length / perHeight.size / perHeight.get(r.height)).toFixed(4) : undefined;
+// cutweight=<w> (Fable 10 Dec 18:38Z, the cut-query set): rows labelled at the states a solve queries the net at its cuts
+// (kind "cut") are few beside the blueprint rows, so each counts w times
+const cutWeight = Number(opt("cutweight", 1));
+const weightOf = r => {
+  const w = (weighByHeight ? start.rows.length / perHeight.size / perHeight.get(r.height) : 1) * (r.kind === "cut" ? cutWeight : 1);
+  return w === 1 ? undefined : +w.toFixed(4);
+};
 fs.writeFileSync(data, JSON.stringify({ bids, n0: H[0].length }) + "\n" + start.rows.map(r => JSON.stringify({ x: r.x, y: r.y, w: weightOf(r) })).join("\n") + "\n");
 const train = (out, init, epochs) => execFileSync("python3", [new URL("./ld_value.py", import.meta.url).pathname, data, "--out", out, "--h", h, "--epochs", String(epochs), ...(init ? ["--init", init] : [])], { encoding: "utf8" })
   .trim().split("\n").filter(l => /epoch/.test(l)).slice(-1).join("");
