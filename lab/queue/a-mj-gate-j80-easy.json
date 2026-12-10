@@ -1,0 +1,8 @@
+{
+  "id": "a-mj-gate-j80-easy",
+  "script": "mj-rollout.mjs",
+  "args": "{shard} {shards} {out} 100 20261493 main=lab/mahjong/nets/j80.json opp=bot:easy,bot:easy,bot:easy greedy=1 record=0",
+  "shards": 20,
+  "timeoutMin": 60,
+  "purpose": "Mahjong gate on runners, j80 (j70 + 10 x 20,000 hands, value targets over a running return std, Fable 22:26Z), 2,000 hands on j10's deals: three Easy bots."
+}
