@@ -44,10 +44,11 @@ const start = rowsIn(opt("train")), bids = start.bids;
 // public path repeat x, and training keeps those repeats, but a held state that is also trained on is leakage
 const trainKeys = new Set(start.rows.map(r => JSON.stringify(r.x)));
 const clean = rows => [...new Map(rows.map(r => [JSON.stringify(r.x), r])).entries()].filter(([k]) => !trainKeys.has(k)).map(([, r]) => r);
-const held = clean(rowsIn(opt("held")).rows);
+const heldRaw = rowsIn(opt("held")).rows, held = clean(heldRaw);
 const early = Number(opt("early", 0)), earlyHeight = Number(opt("earlyheight", 3)), states = Number(opt("states", 1000));
 // the second held-out set is the exact rows at heights 2..earlyheight (an untagged row is kept)
-const held2 = opt("held2", "") ? clean(rowsIn(opt("held2")).rows).filter(r => r.height === undefined || (r.height >= 2 && r.height <= earlyHeight)) : [];
+const inEarly = r => r.height === undefined || (r.height >= 2 && r.height <= earlyHeight);
+const held2Raw = opt("held2", "") ? rowsIn(opt("held2")).rows.filter(inEarly) : [], held2 = clean(held2Raw);
 fs.mkdirSync(dir, { recursive: true });
 const data = `${dir}/fit.jsonl`;
 // weigh=height (Fable 10 Dec 10:32Z): every height's rows carry the same total loss weight, so a height with few rows (h4 at
@@ -75,7 +76,11 @@ let last2 = held2.length ? errorOn(j, held2) : 0, rises2 = 0;
 console.log(`round 0: held-out error ${last.toFixed(5)}${held2.length ? `, height 2-${earlyHeight} held-out ${last2.toFixed(5)}` : ""} (${min()} min)`);
 // labels built backwards by height need each height's error on its own (Fable, 3v3 recipe v1)
 const heights = [...new Set(held2.map(r => r.height).filter(h => h !== undefined))].sort((x, y) => y - x);
-if (heights.length > 1) console.log(`  by height: ${heights.map(h => `h${h} ${errorOn(j, held2.filter(r => r.height === h)).toFixed(5)}`).join(", ")}`);
+if (heights.length > 1) console.log(`  by height (clean): ${heights.map(h => `h${h} ${errorOn(j, held2.filter(r => r.height === h)).toFixed(5)}`).join(", ")}`);
+// both measures on every refit (Fable 10 Dec 18:38Z): play-weighted (every held row, repeats kept) gates promotion, since
+// common states recur in play and their labels are deterministic; clean (distinct, unseen) predicts how the net does on
+// the ranges a solve asks it about
+console.log(`  play-weighted: h6 ${errorOn(j, heldRaw).toFixed(5)}${heights.map(h => `, h${h} ${errorOn(j, held2Raw.filter(r => r.height === h)).toFixed(5)}`).join("")}; clean: h6 ${last.toFixed(5)}`);
 // training error by height beside the held-out one tells underfitting (both high) from too few rows (train low, held high)
 const trainHeights = [...perHeight.keys()].filter(h => h !== undefined).sort((x, y) => y - x);
 if (trainHeights.length > 1) console.log(`  train by height: ${trainHeights.map(h => `h${h} ${errorOn(j, start.rows.filter(r => r.height === h)).toFixed(5)} (${perHeight.get(h)} rows)`).join(", ")}${weighByHeight ? "; weighted per height" : ""}`);
