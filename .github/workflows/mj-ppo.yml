@@ -13,6 +13,7 @@ on:
       games: { description: "Self-play games an iteration on the runner (hands; 4 seats, every seat recorded, ~106 rows a hand)", required: false, default: "3000" }
       init: { description: "The net that played the rollouts (a path in the repo), empty for a fresh one", required: false, default: "" }
       args: { description: "More mj_ppo.py arguments", required: false, default: "--epochs 3" }
+      opp: { description: "The three other seats in runner rollouts: main (the learner, recorded) or a past net's path (Fable 10 Dec 22:58Z, change 3: a past-self pool)", required: false, default: "main,main,main" }
 permissions:
   contents: write
 jobs:
@@ -35,7 +36,9 @@ jobs:
           LAB_KEY="$RUNNER_TEMP/key.json" node lab/schafkopf/sk-fetch.mjs "$RUNNER_TEMP/games" "${{ inputs.jobs }}" | tee -a "$GITHUB_STEP_SUMMARY"
           rm -f "$RUNNER_TEMP/key.json"
       - name: Train
+        env: { OPP: "${{ inputs.opp }}" }
         run: |
+          case "$OPP" in *[!A-Za-z0-9._/,-]*) echo "bad opp"; exit 1;; esac
           pip install -q numpy torch --index-url https://download.pytorch.org/whl/cpu
           set -o pipefail
           init=""; if [ -n "${{ inputs.init }}" ]; then init="--init ${{ inputs.init }}"; fi
@@ -54,7 +57,7 @@ jobs:
             if [ -f "$RUNNER_TEMP/net.json" ]; then cp "$RUNNER_TEMP/net.json" lab/mahjong/nets/_cur.json; main=lab/mahjong/nets/_cur.json; initarg="--init lab/mahjong/nets/_cur.json"; else main=random; initarg=""; fi
             rm -rf "$RUNNER_TEMP/it"; mkdir -p "$RUNNER_TEMP/it"
             per=$(( (${{ inputs.games }} + cores - 1) / cores ))
-            for k in $(seq 0 $((cores - 1))); do node lab/mj-rollout.mjs $k $cores "$RUNNER_TEMP/it/part-$k.jsonl" $per $((base + 20261500 + 100 * i + k)) main=$main opp=main,main,main keep=${{ inputs.keep }} & done; wait
+            for k in $(seq 0 $((cores - 1))); do node lab/mj-rollout.mjs $k $cores "$RUNNER_TEMP/it/part-$k.jsonl" $per $((base + 20261500 + 100 * i + k)) main=$main opp="$OPP" keep=${{ inputs.keep }} & done; wait
             echo "iteration $i:" | tee -a "$RUNNER_TEMP/log.txt"
             python3 lab/mahjong/mj_ppo.py "$RUNNER_TEMP/it" ${{ inputs.args }} $initarg --name "$name-i$i" --out "$RUNNER_TEMP/net.json" | tail -3 | tee -a "$RUNNER_TEMP/log.txt"
             # every fifth iteration is kept as a past main for the league's opponents (hn-league.md)
