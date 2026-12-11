@@ -62,7 +62,12 @@ const weightOf = r => {
   const w = (weighByHeight ? start.rows.length / perHeight.size / perHeight.get(r.height) : 1) * (r.kind === "cut" ? cutWeight : 1);
   return w === 1 ? undefined : +w.toFixed(4);
 };
-fs.writeFileSync(data, JSON.stringify({ bids, n0: H[0].length }) + "\n" + start.rows.map(r => JSON.stringify({ x: r.x, y: r.y, w: weightOf(r) })).join("\n") + "\n");
+// written a chunk at a time: one joined string of ~300k rows passes V8's string limit (3v3-v5d, 11 Dec)
+const fd = fs.openSync(data, "w");
+fs.writeSync(fd, JSON.stringify({ bids, n0: H[0].length }) + "\n");
+for (let i = 0; i < start.rows.length; i += 10000)
+  fs.writeSync(fd, start.rows.slice(i, i + 10000).map(r => JSON.stringify({ x: r.x, y: r.y, w: weightOf(r) })).join("\n") + "\n");
+fs.closeSync(fd);
 const train = (out, init, epochs) => execFileSync("python3", [new URL("./ld_value.py", import.meta.url).pathname, data, "--out", out, "--h", h, "--epochs", String(epochs), ...(init ? ["--init", init] : [])], { encoding: "utf8" })
   .trim().split("\n").filter(l => /epoch/.test(l)).slice(-1).join("");
 
