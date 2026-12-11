@@ -57,7 +57,7 @@ function leafCfv(leaf, H, reach) {
  *  move, and the root's counterfactual values under it (for training a value net); `keep` (a Map) gets every node's.
  *  The average, not a random iteration's strategy (ReBeL's choice): drawn afresh at each decision, independent iterations
  *  are out of step with each other and a best response took 1.3 stakes a round off the result (29 Nov, 1v1). */
-export function solveSubgame(root, H, ranges, { iters = 100, depth = Infinity, frontier = null, keep = null, protect = null, abstract = null, sample = null }) {
+export function solveSubgame(root, H, ranges, { iters = 100, depth = Infinity, frontier = null, keep = null, protect = null, abstract = null, sample = null, cutOk = null }) {
   const R = new Map(), S = new Map();
   const tables = n => {
     if (!R.has(n)) { R.set(n, H[n.who].map(() => new Float64Array(n.acts.length))); S.set(n, H[n.who].map(() => new Float64Array(n.acts.length))); }
@@ -83,10 +83,13 @@ export function solveSubgame(root, H, ranges, { iters = 100, depth = Infinity, f
   // a frontier with .batch (7 Dec, Fable 05:31Z: LBR and xq need thousands of decisions, and 96% of a 2v1 decision was
   // the net, one cut at a time): each pass first walks the strategies alone to every cut, valuing them all in one batch.
   // A node's strategy is read on entry and its regrets change only at its own visit, so the walk meets the same reaches.
+  // cutOk(node), when given (Fable 10 Dec 22:58Z): a node at the depth is cut only where it says yes, else the solve keeps
+  // expanding below it (unbounded by depth: the caller's predicate must hold at some depth on every line, as a rising bid does)
+  const cuts = (n, d) => d >= depth && (!cutOk || cutOk(n));
   const cache = frontier?.batch ? new Map() : null;
   const gather = (n, reach, d, list) => {
     if (n.leaf) return;
-    if (d >= depth) { list.push({ n, reach }); return; }
+    if (cuts(n, d)) { list.push({ n, reach }); return; }
     const [allowed, sig] = choice(n, d, now), me = n.who;
     n.kids.forEach((k, ai) => {
       if (allowed && !allowed[ai]) return;
@@ -104,7 +107,7 @@ export function solveSubgame(root, H, ranges, { iters = 100, depth = Infinity, f
   };
   const walk = (n, reach, d, t, pick) => {
     if (n.leaf) return leafCfv(n, H, reach);
-    if (d >= depth) return (t && cache?.get(n)) || frontier(n, reach, t, pick === avg);
+    if (cuts(n, d)) return (t && cache?.get(n)) || frontier(n, reach, t, pick === avg);
     const [allowed, sig] = choice(n, d, pick), me = n.who, other = 1 - me;
     const vMe = H[me].map(() => 0), vOther = H[other].map(() => 0), kids = [];
     n.kids.forEach((k, ai) => {

@@ -6,13 +6,17 @@
 // normalised by the other's mass. The rows are the 2v1 net's first labels and, from another seed, its fixed held-out set
 // (the drift guard for the bootstrapped rounds).
 // usage: node lab/liars/ld-late-labels.mjs <shard> <shards> <out> <a> <b> blueprint=<net> [rows=200] [cap=50000]
-//        [iters=200] [explore=0.25] [take=0.5] [eps=1e-3] [seed=1] [lnet=<value net> height=<h> [passes=100] [depth=2]]
+//        [iters=200] [explore=0.25] [take=0.5] [eps=1e-3] [seed=1] [lnet=<value net> height=<h> [passes=100] [depth=2] [nosamecut=1]]
 // lnet (Fable 9 Dec, 3v3 recipe v1: labels built backwards by bid height): the rounds play as above, but only decisions whose
 // standing bid has height == `height` are labelled, and each by a depth-`depth` solve (`passes`) with the value net `lnet` at
 // its cuts, which land above that height where the net is already good (exact instead where the subtree is under `cap`).
 // Those are the inputs a re-solve's cut queries at that height would feed the net being trained. A row also carries `height`
 // and, when the net labelled it, by:"net" and `lift` (the share of the labeller's cut queries above the row's height); the
 // default take is then 1, since every state at that height is wanted, and a round ends once the bids pass it.
+// nosamecut=1 (Fable 10 Dec 22:58Z; default off, rows byte-identical when absent): a depth cut may land at the labelled
+// height itself (a call or a same-height raise doesn't lift the bid), where no net is trained yet (3v3 h4: 28 of 188 sampled
+// cut queries, error 0.48-0.68). With it a solve never cuts at a state of height <= the row's: it expands past `depth`
+// until the height rises or the leaf is terminal (solveSubgame's cutOk). Applies at every height; costs more nodes per state.
 // Cut-query set (Fable 10 Dec 18:38Z): a depth-limited solve asks the value net at its cuts with ranges the solve itself
 // made, mostly inputs the net never trained on (clean held-out error ~3x the training-distribution error), so the labels
 // should cover those inputs and a held-out set of them is the measure that predicts label quality. Three options, each off
@@ -47,6 +51,7 @@ const cutlog = Number(opt("cutlog", 0)), fromcuts = opt("fromcuts", ""), perturb
 // separate streams so logging and perturbing never shift the walk's draws
 const aux = salt => seeded((Number(opt("seed", 1)) * 7919 + Number(shard)) * 31 + salt), cutRng = aux(1), pertRng = aux(2);
 const gauss = () => Math.sqrt(-2 * Math.log(1 - pertRng())) * Math.cos(2 * Math.PI * pertRng());
+const nosamecut = opt("nosamecut", "0") === "1";
 const cutFile = `${out}.cuts.jsonl`, seen = new Set();
 
 /** Nodes below n, counting stops at `cap` (the subtree is too big to solve exactly). */
@@ -71,7 +76,7 @@ function label(n, fl, kind) {
   };
   const counting = lnet && Object.assign((m, r, ...rest) => { asked.add(m); note(m, r); return lfront(m, r, ...rest); },
     lfront.batch && { batch: list => { list.forEach(({ n: m, reach }) => { asked.add(m); note(m, reach); }); return lfront.batch(list); } });
-  const { values } = exact ? solveSubgame(n, H, fl, { iters }) : solveSubgame(n, H, fl, { iters: passes, depth, frontier: counting });
+  const { values } = exact ? solveSubgame(n, H, fl, { iters }) : solveSubgame(n, H, fl, { iters: passes, depth, frontier: counting, ...(nosamecut && { cutOk: m => heightOf(m) > h0 }) });
   const y = [0, 1].flatMap(s => { const m = mass(H, 1 - s, fl[1 - s]) || 1; return values[s].map(v => +(v / m).toFixed(5)); });
   fs.appendFileSync(out, JSON.stringify({ x: inputOf(n, fl, H, bids).map(v => +v.toFixed(5)), y, hist: n.hist.trim(),
     ...(lnet && { height: h0, ...(!exact && { by: "net", lift: +([...asked].filter(m => heightOf(m) > h0).length / (asked.size || 1)).toFixed(3) }) }),
