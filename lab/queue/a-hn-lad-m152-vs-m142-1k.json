@@ -1,0 +1,8 @@
+{
+  "id": "a-hn-lad-m152-vs-m142-1k",
+  "script": "hn-rollout.mjs",
+  "args": "{shard} {shards} {out} 20 20261490 main=lab/hanse/nets/m152.json opp=lab/hanse/nets/m142.json,lab/hanse/nets/m142.json,lab/hanse/nets/m142.json greedy=1 record=0",
+  "shards": 50,
+  "timeoutMin": 60,
+  "purpose": "Hanse at 1,000 games, same deals: m152 against three m142s; the main only if >= 2 SE over 25% and it holds against Easy."
+}

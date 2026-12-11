@@ -6,7 +6,7 @@
 // normalised by the other's mass. The rows are the 2v1 net's first labels and, from another seed, its fixed held-out set
 // (the drift guard for the bootstrapped rounds).
 // usage: node lab/liars/ld-late-labels.mjs <shard> <shards> <out> <a> <b> blueprint=<net> [rows=200] [cap=50000]
-//        [iters=200] [explore=0.25] [take=0.5] [eps=1e-3] [seed=1] [lnet=<value net> height=<h> [passes=100] [depth=2] [nosamecut=1]]
+//        [iters=200] [explore=0.25] [take=0.5] [eps=1e-3] [seed=1] [lnet=<value net> height=<h> [passes=100] [depth=2] [nosamecut=1 [samecutplies=6]]]
 // lnet (Fable 9 Dec, 3v3 recipe v1: labels built backwards by bid height): the rounds play as above, but only decisions whose
 // standing bid has height == `height` are labelled, and each by a depth-`depth` solve (`passes`) with the value net `lnet` at
 // its cuts, which land above that height where the net is already good (exact instead where the subtree is under `cap`).
@@ -51,7 +51,7 @@ const cutlog = Number(opt("cutlog", 0)), fromcuts = opt("fromcuts", ""), perturb
 // separate streams so logging and perturbing never shift the walk's draws
 const aux = salt => seeded((Number(opt("seed", 1)) * 7919 + Number(shard)) * 31 + salt), cutRng = aux(1), pertRng = aux(2);
 const gauss = () => Math.sqrt(-2 * Math.log(1 - pertRng())) * Math.cos(2 * Math.PI * pertRng());
-const nosamecut = opt("nosamecut", "0") === "1";
+const nosamecut = opt("nosamecut", "0") === "1", samecutPlies = Number(opt("samecutplies", 6));
 const cutFile = `${out}.cuts.jsonl`, seen = new Set();
 
 /** Nodes below n, counting stops at `cap` (the subtree is too big to solve exactly). */
@@ -76,11 +76,16 @@ function label(n, fl, kind) {
   };
   const counting = lnet && Object.assign((m, r, ...rest) => { asked.add(m); note(m, r); return lfront(m, r, ...rest); },
     lfront.batch && { batch: list => { list.forEach(({ n: m, reach }) => { asked.add(m); note(m, reach); }); return lfront.batch(list); } });
-  const { values } = exact ? solveSubgame(n, H, fl, { iters }) : solveSubgame(n, H, fl, { iters: passes, depth, frontier: counting, ...(nosamecut && { cutOk: m => heightOf(m) > h0 }) });
+  // the expansion guard (Fable 11 Dec 00:42Z): past `samecutplies` plies beyond the depth a same-height node is cut anyway,
+  // and the row says so (forced), so an unbounded same-height subtree can't stall a shard
+  const plies = m => m.hist.trim().split(/\s+/).length - n.hist.trim().split(/\s+/).length;
+  let forced = 0;
+  const cutOk = m => heightOf(m) > h0 || (plies(m) >= depth + samecutPlies && ++forced > 0);
+  const { values } = exact ? solveSubgame(n, H, fl, { iters }) : solveSubgame(n, H, fl, { iters: passes, depth, frontier: counting, ...(nosamecut && { cutOk }) });
   const y = [0, 1].flatMap(s => { const m = mass(H, 1 - s, fl[1 - s]) || 1; return values[s].map(v => +(v / m).toFixed(5)); });
   fs.appendFileSync(out, JSON.stringify({ x: inputOf(n, fl, H, bids).map(v => +v.toFixed(5)), y, hist: n.hist.trim(),
     ...(lnet && { height: h0, ...(!exact && { by: "net", lift: +([...asked].filter(m => heightOf(m) > h0).length / (asked.size || 1)).toFixed(3) }) }),
-    ...(kind && { kind }) }) + "\n");
+    ...(kind && { kind }), ...(forced && { forced: 1 }) }) + "\n");
 }
 
 /** A logged cut's node again: the hist's moves walked down lazyTree from whichever opener leaves `who` to move there. */
