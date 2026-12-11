@@ -27,7 +27,7 @@
 //   fromcuts=<d,d> instead of walking, relabel the *.cuts.jsonl rows under these dirs (this shard's index mod shards, at
 //                  most rows=): rebuilt by walking lazyTree along hist, labelled as above at the logged floored reach,
 //                  rows get kind:"cut". Needs the same a b and, unless a node is under cap, lnet. split=held|train
-//                  keeps a fixed tenth of the cuts (by a hash of hist and reach) or the other nine tenths;
+//                  keeps a fixed tenth of the cuts (by a hash of the rounded input x) or the other nine tenths;
 //                  skip=<k> passes over the first k of this shard's share, for a further batch.
 //   perturb=<s>    each labelled state's ranges are multiplied by exp(s*z), z standard normal, before flooring (ReBeL-style
 //                  varied beliefs, cheaper than cuts); rows get kind:"perturb". Own rng, the walk visits the same states.
@@ -103,11 +103,13 @@ const t0 = Date.now();
 let rows = 0, rounds = 0;
 if (fromcuts) {
   const files = fromcuts.split(",").flatMap(d => fs.readdirSync(d).filter(f => f.endsWith(".cuts.jsonl")).sort().map(f => `${d}/${f}`));
-  // split=held keeps the tenth of cuts whose (hist, reach) hashes to 0 mod 10, split=train the rest, so the two sets are
-  // disjoint by state however the shards divide them
+  // split=held keeps the tenth of cuts whose rounded input x (what the net sees) hashes to 0 mod 10, split=train the rest:
+  // disjoint by x by construction, however the shards divide them (Fable 11 Dec 06:47Z; hashing (hist, reach) let 43 of
+  // 188 held states share an x with training through rounding, in a-ld-cut-3v3 and a-ld-cut2-3v3)
   const split = opt("split", ""), tenth = l => [...l].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % 10 === 0;
+  const xOf = c => JSON.stringify(inputOf(rebuild(c.hist, c.who), c.reach, H, bids).map(v => +v.toFixed(5)));
   const mine = files.flatMap(f => fs.readFileSync(f, "utf8").split("\n").filter(Boolean))
-    .filter(l => !split || (split === "held") === tenth(JSON.stringify((({ hist, reach }) => [hist, reach])(JSON.parse(l)))))
+    .filter(l => !split || (split === "held") === tenth(xOf(JSON.parse(l))))
     .filter((_, i) => i % Number(process.argv[3]) === Number(shard)).slice(Number(opt("skip", 0)));   // skip: a later batch of the same share
   for (const line of mine) {
     if (rows >= want) break;
