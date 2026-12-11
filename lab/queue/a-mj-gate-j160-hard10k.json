@@ -1,0 +1,8 @@
+{
+  "id": "a-mj-gate-j160-hard10k",
+  "script": "mj-rollout.mjs",
+  "args": "{shard} {shards} {out} 100 20261493 main=lab/mahjong/nets/j160.json opp=bot:hard,bot:hard,bot:hard greedy=1 record=0",
+  "shards": 100,
+  "timeoutMin": 150,
+  "purpose": "Mahjong gate (Fable 11 Dec 10:50Z: every gate now against three Hard, paired): j160 with three Hard on the same 10k hands as every hard10k gate, for pairing and mj-seat-stats."
+}

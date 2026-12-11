@@ -1,0 +1,8 @@
+{
+  "id": "a-hn-lad-m192-easy-1k",
+  "script": "hn-rollout.mjs",
+  "args": "{shard} {shards} {out} 20 20261490 main=lab/hanse/nets/m192.json opp=bot:easy,bot:easy,bot:easy greedy=1 record=0",
+  "shards": 50,
+  "timeoutMin": 60,
+  "purpose": "Hanse at 1,000 games, same deals: m192 with three Easy bots (holds if no worse than 2 SE below m182's 65.0%)."
+}
