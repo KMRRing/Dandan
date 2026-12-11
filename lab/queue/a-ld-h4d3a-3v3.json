@@ -1,0 +1,8 @@
+{
+  "id": "a-ld-h4d3a-3v3",
+  "script": "ld-late-labels.mjs",
+  "args": "{shard} {shards} {out} 3 3 blueprint=lab/liars/nets/3v3-p3.json lnet=lab/liars/nets/3v3-v5c.json height=4 rows=200 cap=20000 seed=71 depth=3 passes=400",
+  "shards": 12,
+  "timeoutMin": 340,
+  "purpose": "Liar's Dice 3v3 bulk h4, batch a of 4 (Fable 11 Dec 00:42Z): h4 states from the blueprint walk, exact under 20k nodes, else depth-3 at 400 passes over v5c (512, cut-trained). 12 shards x 200 rows at about 12 cores; ~2.4k rows a batch toward ~8k distinct states."
+}
