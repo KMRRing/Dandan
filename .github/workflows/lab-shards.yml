@@ -58,14 +58,20 @@ jobs:
           mkdir -p /tmp/out
           node -e '
             const { spawn } = require("child_process"), s = require("./" + process.env.SPEC), per = +process.env.PER, g = +process.env.GROUP;
-            const runs = [];
+            const runs = [], kids = [];
             for (let k = g * per; k < Math.min(s.shards, (g + 1) * per); k++) {
               const args = s.args.split(/\s+/).filter(Boolean).map(a => a.replace("{shard}", k).replace("{shards}", s.shards).replace("{out}", `/tmp/out/part-${k}.jsonl`));
-              runs.push(new Promise(r => spawn("node", ["--max-old-space-size=3000", "lab/" + s.script, ...args], { stdio: "inherit" }).on("exit", c => r(console.log(`shard ${k} exit ${c}`)))));
+              const child = spawn("node", ["--max-old-space-size=3000", "lab/" + s.script, ...args], { stdio: "inherit" });
+              runs.push(new Promise(r => child.on("exit", c => r(console.log(`shard ${k} exit ${c}`)))));
+              kids.push(child);
             }
-            Promise.all(runs);
+            // stop the shards at the spec's timeoutMin, short of the job limit, so the rows written so far are still uploaded
+            // (scripts append a row at a time); a job-level timeout would lose them all, as a-ld-h4d3a-3v3 did on 11 Dec
+            const stop = setTimeout(() => { console.log("timeoutMin reached: stopping shards, keeping their rows"); kids.forEach(c => c.kill("SIGTERM")); }, Math.min(s.timeoutMin || 330, 330) * 60e3);
+            Promise.all(runs).then(() => clearTimeout(stop));
           '
       - uses: actions/upload-artifact@v4
+        if: always()
         with: { name: "part-${{ matrix.group }}", path: /tmp/out/ }
   gather:
     needs: [plan, play]
